@@ -13,6 +13,7 @@ interface MedicineResultProps {
   onClose: () => void;
   onAddReminder?: (rem: Reminder) => void;
   onAddToCabinet: (item: CabinetItem) => void;
+  onFindNearby?: (medicineName: string) => void;
 }
 
 const MedicineResult: React.FC<MedicineResultProps> = ({ 
@@ -24,11 +25,13 @@ const MedicineResult: React.FC<MedicineResultProps> = ({
     onOpenPremium, 
     onClose,
     onAddReminder,
-    onAddToCabinet
+    onAddToCabinet,
+    onFindNearby
 }) => {
   const [useEli5, setUseEli5] = useState(false);
   const [expiryDate, setExpiryDate] = useState<string>('');
   const [showCabinetConfirm, setShowCabinetConfirm] = useState(false);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
   
   // Diet Plan State
   const [loadingDiet, setLoadingDiet] = useState(false);
@@ -82,9 +85,10 @@ const MedicineResult: React.FC<MedicineResultProps> = ({
 
   const handleAddToCabinet = () => {
       if (!expiryDate) {
-          alert("Please select an expiry date first.");
+          setActionNotice("Please select an expiry date first.");
           return;
       }
+      setActionNotice(null);
       onAddToCabinet({
           id: crypto.randomUUID(),
           medicineName: data.name,
@@ -101,6 +105,7 @@ const MedicineResult: React.FC<MedicineResultProps> = ({
           onOpenPremium();
           return;
       }
+      setActionNotice(null);
       setLoadingDiet(true);
       setShowDietView(true);
       try {
@@ -110,8 +115,8 @@ const MedicineResult: React.FC<MedicineResultProps> = ({
               profile || { ageGroup: 'adult', gender: 'male', isPregnant: false, isBreastfeeding: false, language: 'english' }
           );
           setDietPlan(plan);
-      } catch (e) {
-          alert("Could not generate diet plan. Please try again.");
+      } catch {
+          setActionNotice("Could not generate diet plan. Please try again.");
           setShowDietView(false);
       } finally {
           setLoadingDiet(false);
@@ -334,6 +339,19 @@ const MedicineResult: React.FC<MedicineResultProps> = ({
              )}
 
             <div className="space-y-3 pt-2 print-hide">
+                {actionNotice && (
+                    <div className="bg-amber-50 border border-amber-200 text-amber-800 px-4 py-3 rounded-2xl text-xs font-bold">
+                        {actionNotice}
+                    </div>
+                )}
+
+                {onFindNearby && (
+                    <button onClick={() => onFindNearby(data.name)} className="w-full bg-teal-600 hover:bg-teal-500 text-white py-5 rounded-2xl font-black text-xs uppercase tracking-widest shadow-lg shadow-teal-600/20 flex items-center justify-center active:scale-95 transition-transform">
+                        <span className="mr-2 text-base">🏥</span>
+                        Find at Nearby Medical Store
+                    </button>
+                )}
+
                 {/* DIET PLAN BUTTON */}
                 <button onClick={handleGenerateDiet} className="w-full bg-gradient-to-r from-emerald-500 to-teal-500 text-white py-5 rounded-2xl font-black text-xs uppercase tracking-widest shadow-lg shadow-emerald-200 flex items-center justify-center border border-white/20 active:scale-95 transition-transform relative overflow-hidden group">
                     <div className="absolute inset-0 bg-white/20 translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-700"></div>

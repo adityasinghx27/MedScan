@@ -160,7 +160,22 @@ export enum AppView {
   CABINET = 'CABINET',
   EMERGENCY = 'EMERGENCY',
   DERMA = 'DERMA',
-  SEARCH = 'SEARCH'
+  SEARCH = 'SEARCH',
+  PHARMACIES = 'PHARMACIES'
+}
+
+export type DoctorChatMode = 'standard' | 'deep' | 'fast' | 'search' | 'maps';
+
+export interface GroundingLink {
+  title: string;
+  uri: string;
+  type: 'web' | 'maps';
+  snippet?: string;
+}
+
+export interface TextAnalysisResult {
+  text: string;
+  groundingLinks: GroundingLink[];
 }
 
 export interface AnalysisState {
@@ -174,4 +189,6 @@ export interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
   timestamp: number;
+  mode?: DoctorChatMode;
+  groundingLinks?: GroundingLink[];
 }

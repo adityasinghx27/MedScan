@@ -1,7 +1,7 @@
 import React from 'react';
 
 interface LoginScreenProps {
-  onLogin: () => void;
+  onLogin: () => void; // This was just a generic login function in App.tsx (used for Google)
   onGuest: () => void;
 }
 
@@ -19,7 +19,7 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onGuest }) => {
             <div className="text-6xl">💊</div>
         </div>
 
-        <div className="text-center space-y-3 mb-12">
+        <div className="text-center space-y-3 mb-10">
             <h1 className="text-4xl font-extrabold text-slate-900 tracking-tighter">MediIQ</h1>
             <p className="text-slate-500 font-medium text-sm max-w-[240px] mx-auto leading-relaxed">
                 Your personal AI pharmacist for safe and smart medication.
@@ -28,6 +28,7 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onGuest }) => {
 
         {/* Login Options */}
         <div className="w-full max-w-xs space-y-4">
+            
             <button 
                 onClick={onLogin}
                 className="w-full bg-slate-900 text-white py-4 px-6 rounded-2xl font-bold text-sm shadow-xl shadow-slate-900/20 active:scale-95 transition-all flex items-center justify-center space-x-3 group"
@@ -37,7 +38,7 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onGuest }) => {
                 </div>
                 <span>Continue with Google</span>
             </button>
-            
+
             <div className="relative flex py-2 items-center">
                 <div className="flex-grow border-t border-slate-200"></div>
                 <span className="flex-shrink mx-4 text-[10px] text-slate-400 font-bold uppercase tracking-widest">or</span>

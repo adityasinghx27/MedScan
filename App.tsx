@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect, useCallback } from 'react';
 import Scanner from './components/Scanner.tsx';
 import MedicineResult from './components/MedicineResult.tsx';
@@ -15,61 +14,116 @@ import ExpiryCabinet from './components/ExpiryCabinet.tsx';
 import EmergencyWallpaper from './components/EmergencyWallpaper.tsx';
 import DermaScanner from './components/DermaScanner.tsx';
 import MedicineSearch from './components/MedicineSearch.tsx';
-import { MedicineData, AppView, Reminder, PatientProfile, ScanHistoryItem, FamilyMember, User, CabinetItem, ChatMessage } from './types.ts';
+import MedicalStoreLocator from './components/MedicalStoreLocator.tsx';
+import {
+  MedicineData,
+  AppView,
+  Reminder,
+  PatientProfile,
+  ScanHistoryItem,
+  FamilyMember,
+  User,
+  CabinetItem,
+  ChatMessage,
+} from './types.ts';
 import { getHealthTip } from './services/geminiService.ts';
-import { subscribeToAuthChanges, loginWithGoogle, logout, handleRedirectResult } from './services/authService.ts';
+import {
+  subscribeToAuthChanges,
+  loginWithGoogle,
+  logout,
+  handleRedirectResult,
+} from './services/authService.ts';
+import {
+  addCabinetItemDoc,
+  addChatMessageDoc,
+  addScanHistoryDoc,
+  clearChatMessagesDocs,
+  clearExpiredCabinetDocs,
+  clearScanHistoryDocs,
+  deleteCabinetItemDoc,
+  deleteFamilyMemberDoc,
+  deleteReminderDoc,
+  ensureUserProfile,
+  setUserPremiumFirestore,
+  subscribeCabinet,
+  subscribeChatMessages,
+  subscribeFamilyMembers,
+  subscribeReminders,
+  subscribeScanHistory,
+  subscribeUserProfile,
+  testFirestoreConnection,
+  upsertFamilyMember,
+  upsertReminder,
+} from './services/firestoreService.ts';
+
+const WELCOME_MESSAGE: ChatMessage = {
+  id: 'welcome',
+  role: 'assistant',
+  content:
+    'Hello! I am your MediIQ Doctor AI. I can access your scan history to give you better advice. How can I help you today?',
+  timestamp: Date.now(),
+};
 
 const App: React.FC = () => {
   // -- Auth State --
   const [currentUser, setCurrentUser] = useState<User | null>(null);
-  const [isGuest, setIsGuest] = useState<boolean>(() => localStorage.getItem('mediScan_is_guest') === 'true');
+  const [isGuest, setIsGuest] = useState<boolean>(
+    () => localStorage.getItem('mediScan_is_guest') === 'true'
+  );
   const [authChecked, setAuthChecked] = useState(false);
   const [showIntro, setShowIntro] = useState<boolean>(true);
 
-  // -- Data State (Initialized Empty, Loaded via Effect) --
+  // -- Data State --
   const [reminders, setReminders] = useState<Reminder[]>([]);
   const [scanHistory, setScanHistory] = useState<ScanHistoryItem[]>([]);
   const [familyMembers, setFamilyMembers] = useState<FamilyMember[]>([]);
   const [cabinetItems, setCabinetItems] = useState<CabinetItem[]>([]);
-  const [chatHistory, setChatHistory] = useState<ChatMessage[]>([]);
+  const [chatHistory, setChatHistory] = useState<ChatMessage[]>([WELCOME_MESSAGE]);
   const [isPremium, setIsPremium] = useState<boolean>(false);
-  
+
   // -- UI State --
   const [currentView, setCurrentView] = useState<AppView>(AppView.HOME);
   const [scannedData, setScannedData] = useState<MedicineData | null>(null);
   const [patientProfile, setPatientProfile] = useState<PatientProfile | undefined>(undefined);
+  const [selectedPharmacyMedicine, setSelectedPharmacyMedicine] = useState<string | null>(null);
   const [showPremiumModal, setShowPremiumModal] = useState(false);
-  const [healthTip, setHealthTip] = useState<string>("");
+  const [healthTip, setHealthTip] = useState<string>('');
   const [isPreviouslyScanned, setIsPreviouslyScanned] = useState(false);
   const [overdoseWarning, setOverdoseWarning] = useState(false);
   const [activeAlarm, setActiveAlarm] = useState<Reminder | null>(null);
-  const [notificationPermission, setNotificationPermission] = useState<NotificationPermission>(() => Notification.permission);
+  const [notificationPermission, setNotificationPermission] = useState<NotificationPermission>(
+    () => (typeof Notification !== 'undefined' ? Notification.permission : 'default')
+  );
   const [isLoadingData, setIsLoadingData] = useState(true);
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
+  const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  // Helper: Generate Storage Key based on User
-  const getStorageKey = useCallback((baseKey: string) => {
-    if (currentUser) {
-      return `mediScan_${currentUser.uid}_${baseKey}`;
-    }
-    // Guest keys modified to prevent overlap with legacy un-prefixed keys
-    if (isGuest) {
-      return `mediScan_guest_${baseKey}`;
-    }
-    return `mediScan_${baseKey}`; // Fallback for legacy
-  }, [currentUser, isGuest]);
+  const showToast = useCallback((msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => {
+      setToastMessage((curr) => (curr === msg ? null : curr));
+    }, 5000);
+  }, []);
 
-  // -- Network Status Listener --
+  const getGuestStorageKey = useCallback((baseKey: string) => {
+    return `mediScan_guest_${baseKey}`;
+  }, []);
+
+  // -- Network Status & Google Maps Quota Listener --
   useEffect(() => {
     const handleOnline = () => setIsOffline(false);
     const handleOffline = () => setIsOffline(true);
-    
+    const handleQuota = () => setMapsQuotaExceeded(true);
+
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
-    
+    window.addEventListener('gmp-quota-exceeded', handleQuota);
+
     return () => {
-        window.removeEventListener('online', handleOnline);
-        window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('gmp-quota-exceeded', handleQuota);
     };
   }, []);
 
@@ -78,123 +132,224 @@ const App: React.FC = () => {
     const introSeen = localStorage.getItem('mediScan_intro_seen');
     if (introSeen) setShowIntro(false);
 
-    handleRedirectResult().catch((error) => console.error("Redirect Error:", error));
+    void testFirestoreConnection();
+    handleRedirectResult().catch((error) => console.error('Redirect Error:', error));
 
     const unsubscribe = subscribeToAuthChanges((user) => {
       setCurrentUser(user);
       setAuthChecked(true);
       if (user) {
-          setIsGuest(false);
-          localStorage.removeItem('mediScan_is_guest');
+        setIsGuest(false);
+        localStorage.removeItem('mediScan_is_guest');
       }
     });
 
     if (!localStorage.getItem('mediScan_deviceId')) {
-        localStorage.setItem('mediScan_deviceId', crypto.randomUUID());
+      localStorage.setItem('mediScan_deviceId', crypto.randomUUID());
     }
-    getHealthTip().then(setHealthTip).catch(() => setHealthTip("Always verify medicine with a doctor."));
+    getHealthTip()
+      .then(setHealthTip)
+      .catch(() => setHealthTip('Always verify medicine with a doctor.'));
 
     return () => unsubscribe();
   }, []);
 
-  // -- Load Data when User Changes --
+  // -- Sync Data: Firestore for Authenticated Users, LocalStorage for Guests --
   useEffect(() => {
     if (!authChecked) return;
     if (!currentUser && !isGuest) return;
 
-    setIsLoadingData(true);
-    
-    const loadData = (key: string, setter: (data: any) => void, defaultValue: any) => {
-      try {
-        const saved = localStorage.getItem(getStorageKey(key));
-        setter(saved ? JSON.parse(saved) : defaultValue);
-      } catch { setter(defaultValue); }
-    };
-    
-    loadData('reminders', setReminders, []);
-    loadData('history', setScanHistory, []);
-    loadData('cabinet', setCabinetItems, []);
-    
-    const initialChat: ChatMessage[] = [{ id: 'welcome', role: 'assistant', content: 'Hello! I am your MediIQ Doctor AI. I can access your scan history to give you better advice. How can I help you today?', timestamp: Date.now() }];
-    loadData('chat_history', setChatHistory, initialChat);
+    if (currentUser) {
+      setIsLoadingData(true);
+      let active = true;
+      let seededDefaultMe = false;
 
-    try {
-        const savedFamily = localStorage.getItem(getStorageKey('family'));
-        if (savedFamily) {
-            setFamilyMembers(JSON.parse(savedFamily));
+      void ensureUserProfile(currentUser).catch((err) => {
+        console.error('Failed to sync profile:', err);
+      });
+
+      const unsubProfile = subscribeUserProfile(currentUser.uid, (prem) => {
+        if (active) setIsPremium(prem);
+      });
+
+      const unsubReminders = subscribeReminders(currentUser.uid, (items) => {
+        if (active) setReminders(items);
+      });
+
+      const unsubHistory = subscribeScanHistory(currentUser.uid, (items) => {
+        if (active) setScanHistory(items);
+      });
+
+      const unsubFamily = subscribeFamilyMembers(currentUser.uid, (items) => {
+        if (!active) return;
+        if (items.length === 0 && !seededDefaultMe) {
+          seededDefaultMe = true;
+          const defaultMe: FamilyMember = {
+            id: 'me',
+            name: currentUser.displayName || 'Me',
+            ageGroup: 'adult',
+            gender: 'male',
+            isPregnant: false,
+            isBreastfeeding: false,
+            language: 'english',
+            avatar: currentUser.photoURL ? '📸' : '🧑‍💻',
+          };
+          setFamilyMembers([defaultMe]);
+          void upsertFamilyMember(currentUser.uid, defaultMe);
         } else {
-            const defaultMe: FamilyMember = {
-                id: 'me', name: currentUser?.displayName || 'Me', ageGroup: 'adult', gender: 'male', 
-                isPregnant: false, isBreastfeeding: false, language: 'english', 
-                avatar: currentUser?.photoURL ? '📸' : '🧑‍💻'
-            };
-            setFamilyMembers([defaultMe]);
+          setFamilyMembers(items);
         }
-    } catch { setFamilyMembers([]); }
+      });
+
+      const unsubCabinet = subscribeCabinet(currentUser.uid, (items) => {
+        if (active) setCabinetItems(items);
+      });
+
+      const unsubChat = subscribeChatMessages(currentUser.uid, (items) => {
+        if (!active) return;
+        setChatHistory(items.length > 0 ? items : [WELCOME_MESSAGE]);
+      });
+
+      setIsLoadingData(false);
+
+      return () => {
+        active = false;
+        unsubProfile();
+        unsubReminders();
+        unsubHistory();
+        unsubFamily();
+        unsubCabinet();
+        unsubChat();
+      };
+    }
+
+    // Guest fallback using localStorage
+    setIsLoadingData(true);
+    const loadGuest = <T,>(key: string, setter: (d: T) => void, def: T) => {
+      try {
+        const saved = localStorage.getItem(getGuestStorageKey(key));
+        setter(saved ? JSON.parse(saved) : def);
+      } catch {
+        setter(def);
+      }
+    };
+
+    loadGuest('reminders', setReminders, []);
+    loadGuest('history', setScanHistory, []);
+    loadGuest('cabinet', setCabinetItems, []);
+    loadGuest('chat_history', setChatHistory, [WELCOME_MESSAGE]);
 
     try {
-        setIsPremium(localStorage.getItem(getStorageKey('premium')) === 'true');
-    } catch { setIsPremium(false); }
+      const savedFamily = localStorage.getItem(getGuestStorageKey('family'));
+      if (savedFamily) {
+        setFamilyMembers(JSON.parse(savedFamily));
+      } else {
+        setFamilyMembers([
+          {
+            id: 'me',
+            name: 'Me',
+            ageGroup: 'adult',
+            gender: 'male',
+            isPregnant: false,
+            isBreastfeeding: false,
+            language: 'english',
+            avatar: '🧑‍💻',
+          },
+        ]);
+      }
+    } catch {
+      setFamilyMembers([]);
+    }
+
+    try {
+      setIsPremium(localStorage.getItem(getGuestStorageKey('premium')) === 'true');
+    } catch {
+      setIsPremium(false);
+    }
 
     setIsLoadingData(false);
+  }, [currentUser, isGuest, authChecked, getGuestStorageKey]);
 
-  }, [currentUser, isGuest, authChecked, getStorageKey]);
+  // Persist Guest Data in localStorage
+  useEffect(() => {
+    if (isLoadingData || currentUser || !isGuest) return;
+    localStorage.setItem(getGuestStorageKey('reminders'), JSON.stringify(reminders));
+  }, [reminders, currentUser, isGuest, isLoadingData, getGuestStorageKey]);
 
-  // -- Save Data Effects (Triggered on State Change) --
-  const useSaveData = (key: string, data: any) => {
-    useEffect(() => {
-      if (isLoadingData) return;
-      localStorage.setItem(getStorageKey(key), JSON.stringify(data));
-    }, [data, getStorageKey, isLoadingData]);
-  };
-  
-  useSaveData('reminders', reminders);
-  useSaveData('history', scanHistory);
-  useSaveData('family', familyMembers);
-  useSaveData('cabinet', cabinetItems);
-  useSaveData('chat_history', chatHistory);
-  useSaveData('premium', isPremium);
+  useEffect(() => {
+    if (isLoadingData || currentUser || !isGuest) return;
+    localStorage.setItem(getGuestStorageKey('history'), JSON.stringify(scanHistory));
+  }, [scanHistory, currentUser, isGuest, isLoadingData, getGuestStorageKey]);
 
+  useEffect(() => {
+    if (isLoadingData || currentUser || !isGuest) return;
+    localStorage.setItem(getGuestStorageKey('family'), JSON.stringify(familyMembers));
+  }, [familyMembers, currentUser, isGuest, isLoadingData, getGuestStorageKey]);
+
+  useEffect(() => {
+    if (isLoadingData || currentUser || !isGuest) return;
+    localStorage.setItem(getGuestStorageKey('cabinet'), JSON.stringify(cabinetItems));
+  }, [cabinetItems, currentUser, isGuest, isLoadingData, getGuestStorageKey]);
+
+  useEffect(() => {
+    if (isLoadingData || currentUser || !isGuest) return;
+    localStorage.setItem(getGuestStorageKey('chat_history'), JSON.stringify(chatHistory));
+  }, [chatHistory, currentUser, isGuest, isLoadingData, getGuestStorageKey]);
+
+  useEffect(() => {
+    if (isLoadingData || currentUser || !isGuest) return;
+    localStorage.setItem(getGuestStorageKey('premium'), JSON.stringify(isPremium));
+  }, [isPremium, currentUser, isGuest, isLoadingData, getGuestStorageKey]);
 
   // -- Alarm Checker & Expiry Notification --
   useEffect(() => {
     const interval = setInterval(() => {
-        const now = new Date();
-        const currentTime = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
-        
-        const triggered = reminders.find(r => r.active && r.time === currentTime && (!r.snoozedUntil || Date.now() >= r.snoozedUntil));
-        if (triggered && !activeAlarm) {
-            setActiveAlarm(triggered);
-        }
-    }, 10000); 
+      const now = new Date();
+      const currentTime = `${now.getHours().toString().padStart(2, '0')}:${now
+        .getMinutes()
+        .toString()
+        .padStart(2, '0')}`;
+
+      const triggered = reminders.find(
+        (r) => r.active && r.time === currentTime && (!r.snoozedUntil || Date.now() >= r.snoozedUntil)
+      );
+      if (triggered && !activeAlarm) {
+        setActiveAlarm(triggered);
+      }
+    }, 10000);
 
     if (cabinetItems.length > 0 && notificationPermission === 'granted') {
-        const now = new Date();
-        cabinetItems.forEach(item => {
-            const expiry = new Date(item.expiryDate);
-            const diffTime = expiry.getTime() - now.getTime();
-            const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-            
-            if (diffDays <= 7 && diffDays >= -1) {
-                 const noteTitle = diffDays < 0 ? `⚠️ EXPIRED: ${item.medicineName}` : `⚠️ Expiry Alert: ${item.medicineName}`;
-                 const noteBody = diffDays < 0 ? "Throw it away! This medicine has become poison." : `Expires in ${diffDays} days. Plan to dispose of it soon.`;
-                 
-                 const key = `expiry_alert_${item.id}_${now.toDateString()}`;
-                 if (!sessionStorage.getItem(key)) {
-                    new Notification(noteTitle, { body: noteBody, icon: '/favicon.png' });
-                    sessionStorage.setItem(key, 'sent');
-                 }
-            }
-        });
+      const now = new Date();
+      cabinetItems.forEach((item) => {
+        const expiry = new Date(item.expiryDate);
+        const diffTime = expiry.getTime() - now.getTime();
+        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+
+        if (diffDays <= 7 && diffDays >= -1) {
+          const noteTitle =
+            diffDays < 0
+              ? `⚠️ EXPIRED: ${item.medicineName}`
+              : `⚠️ Expiry Alert: ${item.medicineName}`;
+          const noteBody =
+            diffDays < 0
+              ? 'Throw it away! This medicine has become unsafe.'
+              : `Expires in ${diffDays} days. Plan to dispose of it soon.`;
+
+          const key = `expiry_alert_${item.id}_${now.toDateString()}`;
+          if (!sessionStorage.getItem(key)) {
+            new Notification(noteTitle, { body: noteBody, icon: '/favicon.png' });
+            sessionStorage.setItem(key, 'sent');
+          }
+        }
+      });
     }
 
     return () => clearInterval(interval);
   }, [reminders, activeAlarm, cabinetItems, notificationPermission]);
 
   // -- Handlers --
-
   const requestNotificationPermission = async () => {
-    if (Notification.permission === 'default') {
+    if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
       const permission = await Notification.requestPermission();
       setNotificationPermission(permission);
     }
@@ -202,56 +357,185 @@ const App: React.FC = () => {
 
   const handleUpgrade = async (txnId?: string) => {
     setIsPremium(true);
-    if (txnId) localStorage.setItem(getStorageKey('txnId'), txnId);
+    if (currentUser) {
+      await setUserPremiumFirestore(currentUser.uid, true, txnId);
+    } else if (txnId) {
+      localStorage.setItem(getGuestStorageKey('txnId'), txnId);
+    }
     setShowPremiumModal(false);
     setCurrentView(AppView.PROFILE);
   };
 
   const handleLogin = async () => {
-    try { await loginWithGoogle(); } catch (error) { alert("Login initiation failed. Please try again."); }
+    try {
+      await loginWithGoogle();
+    } catch {
+      showToast('Google sign-in popup was blocked or failed. Please try again.');
+    }
   };
 
   const handleGuestContinue = () => {
-      setIsGuest(true);
-      localStorage.setItem('mediScan_is_guest', 'true');
+    setIsGuest(true);
+    localStorage.setItem('mediScan_is_guest', 'true');
   };
 
   const handleLogout = async () => {
     try {
-        await logout();
-        setIsGuest(false);
-        setScannedData(null);
-        setCurrentView(AppView.HOME);
-        localStorage.removeItem('mediScan_is_guest');
-    } catch (error) { console.error("Logout failed", error); }
+      await logout();
+      setIsGuest(false);
+      setScannedData(null);
+      setCurrentView(AppView.HOME);
+      localStorage.removeItem('mediScan_is_guest');
+    } catch (error) {
+      console.error('Logout failed', error);
+    }
   };
 
-  const addReminder = (r: Reminder) => setReminders(prev => [...prev, r]);
-  const deleteReminder = (id: string) => setReminders(prev => prev.filter(r => r.id !== id));
-  const toggleReminder = (id: string) => setReminders(prev => prev.map(r => r.id === id ? { ...r, active: !r.active } : r));
-  const updateReminder = (updated: Reminder) => setReminders(prev => prev.map(r => r.id === updated.id ? updated : r));
-  
-  const addCabinetItem = (item: CabinetItem) => setCabinetItems(prev => [...prev, item]);
-  const deleteCabinetItem = (id: string) => setCabinetItems(prev => prev.filter(i => i.id !== id));
+  const addReminder = (r: Reminder) => {
+    if (currentUser) {
+      void upsertReminder(currentUser.uid, r);
+    } else {
+      setReminders((prev) => [...prev, r]);
+    }
+  };
+
+  const deleteReminder = (id: string) => {
+    if (currentUser) {
+      void deleteReminderDoc(currentUser.uid, id);
+    } else {
+      setReminders((prev) => prev.filter((r) => r.id !== id));
+    }
+  };
+
+  const toggleReminder = (id: string) => {
+    const existing = reminders.find((r) => r.id === id);
+    if (!existing) return;
+    const toggled = { ...existing, active: !existing.active };
+    if (currentUser) {
+      void upsertReminder(currentUser.uid, toggled);
+    } else {
+      setReminders((prev) => prev.map((r) => (r.id === id ? toggled : r)));
+    }
+  };
+
+  const updateReminder = (updated: Reminder) => {
+    if (currentUser) {
+      void upsertReminder(currentUser.uid, updated);
+    } else {
+      setReminders((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+    }
+  };
+
+  const addCabinetItem = (item: CabinetItem) => {
+    if (currentUser) {
+      void addCabinetItemDoc(currentUser.uid, item);
+    } else {
+      setCabinetItems((prev) => [...prev, item]);
+    }
+  };
+
+  const deleteCabinetItem = (id: string) => {
+    if (currentUser) {
+      void deleteCabinetItemDoc(currentUser.uid, id);
+    } else {
+      setCabinetItems((prev) => prev.filter((i) => i.id !== id));
+    }
+  };
+
   const clearExpiredCabinet = () => {
-      const now = new Date();
-      setCabinetItems(prev => prev.filter(i => new Date(i.expiryDate) >= now));
+    const now = new Date();
+    const expiredIds = cabinetItems
+      .filter((i) => new Date(i.expiryDate) < now)
+      .map((i) => i.id);
+
+    if (currentUser) {
+      void clearExpiredCabinetDocs(currentUser.uid, expiredIds);
+    } else {
+      setCabinetItems((prev) => prev.filter((i) => new Date(i.expiryDate) >= now));
+    }
+  };
+
+  const appendChatMessages = (newMsgs: ChatMessage[]) => {
+    if (currentUser) {
+      newMsgs.forEach((m) => {
+        void addChatMessageDoc(currentUser.uid, m);
+      });
+    } else {
+      setChatHistory((prev) => [...prev, ...newMsgs]);
+    }
   };
 
   const clearChatHistory = () => {
-      const welcome: ChatMessage = { id: 'welcome', role: 'assistant', content: 'Hello! I am your MediIQ Doctor AI. I can access your scan history to give you better advice. How can I help you today?', timestamp: Date.now() };
-      setChatHistory([welcome]);
+    if (currentUser) {
+      void clearChatMessagesDocs(currentUser.uid);
+    } else {
+      setChatHistory([{ ...WELCOME_MESSAGE, timestamp: Date.now() }]);
+    }
+  };
+
+  const handleSaveFamilyMember = (member: FamilyMember) => {
+    if (currentUser) {
+      void upsertFamilyMember(currentUser.uid, member);
+    } else {
+      setFamilyMembers((prev) => {
+        const exists = prev.some((m) => m.id === member.id);
+        return exists ? prev.map((m) => (m.id === member.id ? member : m)) : [...prev, member];
+      });
+    }
+  };
+
+  const handleRemoveFamilyMember = (id: string) => {
+    if (currentUser) {
+      void deleteFamilyMemberDoc(currentUser.uid, id);
+    } else {
+      setFamilyMembers((prev) => prev.filter((m) => m.id !== id));
+    }
   };
 
   const handleScanComplete = (data: MedicineData, profile: PatientProfile) => {
     const now = Date.now();
     const fourHours = 4 * 60 * 60 * 1000;
-    const recentScan = scanHistory.find(item => item.medicineName.toLowerCase().trim() === data.name.toLowerCase().trim() && (now - item.timestamp) < fourHours);
-    setIsPreviouslyScanned(scanHistory.some(item => item.medicineName.toLowerCase().trim() === data.name.toLowerCase().trim()));
+    const recentScan = scanHistory.find(
+      (item) =>
+        item.medicineName.toLowerCase().trim() === data.name.toLowerCase().trim() &&
+        now - item.timestamp < fourHours
+    );
+    setIsPreviouslyScanned(
+      scanHistory.some(
+        (item) => item.medicineName.toLowerCase().trim() === data.name.toLowerCase().trim()
+      )
+    );
     setOverdoseWarning(!!recentScan);
-    setScanHistory(prev => [{ id: crypto.randomUUID(), timestamp: now, medicineName: data.name, data }, ...prev].slice(0, 20));
+
+    const scanItem: ScanHistoryItem = {
+      id: crypto.randomUUID(),
+      timestamp: now,
+      medicineName: data.name,
+      data,
+    };
+
+    if (currentUser) {
+      void addScanHistoryDoc(currentUser.uid, scanItem);
+    } else {
+      setScanHistory((prev) => [scanItem, ...prev].slice(0, 20));
+    }
+
     setScannedData(data);
     setPatientProfile(profile);
+  };
+
+  const handleClearScanHistory = () => {
+    if (currentUser) {
+      void clearScanHistoryDocs(currentUser.uid);
+    } else {
+      setScanHistory([]);
+    }
+  };
+
+  const openPharmaciesForMedicine = (medName?: string) => {
+    setSelectedPharmacyMedicine(medName || null);
+    setScannedData(null);
+    setCurrentView(AppView.PHARMACIES);
   };
 
   const handleIntroComplete = () => {
@@ -260,25 +544,33 @@ const App: React.FC = () => {
   };
 
   // -- Render Flow --
-
   if (showIntro) {
     return <IntroFlow onComplete={handleIntroComplete} />;
   }
 
   if (authChecked && !currentUser && !isGuest) {
-      return <LoginScreen onLogin={handleLogin} onGuest={handleGuestContinue} />;
+    return (
+      <>
+        {toastMessage && (
+          <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[200] bg-rose-600 text-white px-5 py-3 rounded-2xl shadow-xl text-xs font-bold">
+            {toastMessage}
+          </div>
+        )}
+        <LoginScreen onLogin={handleLogin} onGuest={handleGuestContinue} />
+      </>
+    );
   }
 
   const renderContent = () => {
     if (scannedData) {
       return (
-        <MedicineResult 
-          data={scannedData} 
-          profile={patientProfile} 
-          isPremium={isPremium} 
-          isPreviouslyScanned={isPreviouslyScanned} 
-          overdoseWarning={overdoseWarning} 
-          onOpenPremium={() => setShowPremiumModal(true)} 
+        <MedicineResult
+          data={scannedData}
+          profile={patientProfile}
+          isPremium={isPremium}
+          isPreviouslyScanned={isPreviouslyScanned}
+          overdoseWarning={overdoseWarning}
+          onOpenPremium={() => setShowPremiumModal(true)}
           onClose={() => setScannedData(null)}
           onAddReminder={(rem) => {
             addReminder(rem);
@@ -286,6 +578,7 @@ const App: React.FC = () => {
             setScannedData(null);
           }}
           onAddToCabinet={addCabinetItem}
+          onFindNearby={(name) => openPharmaciesForMedicine(name)}
         />
       );
     }
@@ -295,126 +588,286 @@ const App: React.FC = () => {
       case AppView.SCANNER:
         return (
           <div className="bg-slate-50 min-h-screen">
-            <header className="sticky top-0 z-50 bg-slate-50 px-6 pt-10 pb-4 flex justify-between items-center shadow-sm border-b border-slate-100/50">
-               <div className="group cursor-default">
-                   <div className="flex items-center space-x-2.5">
-                       <h1 className="text-4xl font-extrabold tracking-tighter bg-gradient-to-br from-slate-900 via-teal-800 to-slate-800 bg-clip-text text-transparent">MediIQ</h1>
-                       <div className="w-2.5 h-2.5 bg-rose-500 rounded-full animate-heartbeat shadow-[0_0_12px_rgba(244,63,94,0.6)]"></div>
-                   </div>
-                   <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-slate-400 ml-0.5 mt-1.5 opacity-60">AI Health Companion</p>
-               </div>
-               <button onClick={() => setCurrentView(AppView.INFO)} className="w-11 h-11 bg-white flex items-center justify-center rounded-2xl shadow-xl shadow-slate-200/50 border border-slate-50 text-slate-400 hover:text-teal-600 transition-all active:scale-90">
-                   <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-               </button>
+            <header className="sticky top-0 z-40 bg-slate-50 px-6 pt-10 pb-4 flex justify-between items-center shadow-sm border-b border-slate-100/50">
+              <div className="group cursor-default">
+                <div className="flex items-center space-x-2.5">
+                  <h1 className="text-4xl font-extrabold tracking-tighter bg-gradient-to-br from-slate-900 via-teal-800 to-slate-800 bg-clip-text text-transparent">
+                    MediIQ
+                  </h1>
+                  <div className="w-2.5 h-2.5 bg-rose-500 rounded-full animate-heartbeat shadow-[0_0_12px_rgba(244,63,94,0.6)]"></div>
+                </div>
+                <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-slate-400 ml-0.5 mt-1.5 opacity-60">
+                  AI Health Companion
+                </p>
+              </div>
+              <button
+                onClick={() => setCurrentView(AppView.INFO)}
+                className="w-11 h-11 bg-white flex items-center justify-center rounded-2xl shadow-xl shadow-slate-200/50 border border-slate-50 text-slate-400 hover:text-teal-600 transition-all active:scale-90"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2.5}
+                    d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
+                  />
+                </svg>
+              </button>
             </header>
-            
+
             <div className="px-6 pb-32 pt-6 max-w-lg mx-auto">
-                {isOffline && (
-                    <div className="mb-6 bg-slate-800 text-white p-4 rounded-2xl flex items-center shadow-lg animate-fade-in">
-                        <svg className="w-6 h-6 mr-3 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18.364 5.636a9 9 0 010 12.728m0 0l-2.829-2.829m2.829 2.829L21 21M15.536 8.464a5 5 0 010 7.072m0 0l-2.829-2.829m-4.243 2.829a4.978 4.978 0 01-1.414-2.83m-1.414 5.658a9 9 0 01-2.167-9.238m7.824 2.167a1 1 0 111.414 1.414m-1.414-1.414L3 3m8.293 8.293l1.414 1.414" /></svg>
-                        <div>
-                            <h4 className="text-sm font-bold">You are Offline</h4>
-                            <p className="text-[10px] text-slate-400">Scanner & Doctor AI require internet. Local history & alarms are active.</p>
-                        </div>
-                    </div>
-                )}
-
-                {healthTip && !isOffline && (
-                     <div className="mb-10 p-6 bg-white border border-teal-50/50 rounded-[2.5rem] flex items-start shadow-xl shadow-teal-900/5 animate-slide-up hover:shadow-teal-900/10 transition-shadow">
-                        <div className="w-12 h-12 bg-teal-50 rounded-2xl flex items-center justify-center mr-4 shrink-0 text-2xl shadow-inner">💊</div>
-                        <div>
-                            <h4 className="text-[10px] font-black text-teal-600/70 uppercase tracking-widest mb-1.5">Smart Tip</h4>
-                            <span className="text-sm text-slate-700 font-bold leading-relaxed">{healthTip}</span>
-                        </div>
-                     </div>
-                )}
-
-                <Scanner familyMembers={familyMembers} onScanComplete={handleScanComplete} onError={(msg) => alert(msg)} />
-                
-                <div className="grid grid-cols-2 gap-4 mt-6">
-                    <button onClick={() => setCurrentView(AppView.SEARCH)} className="col-span-2 bg-blue-600 text-white p-5 rounded-[2rem] shadow-xl shadow-blue-600/20 border border-blue-500 flex items-center justify-center space-x-3 group active:scale-95 transition-all">
-                         <div className="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center text-xl">🔍</div>
-                         <div className="text-left">
-                            <h3 className="font-bold text-sm leading-tight">Search & Compare</h3>
-                            <p className="text-[8px] text-blue-200 font-black uppercase tracking-widest mt-0.5">Type Names</p>
-                         </div>
-                    </button>
-
-                    <button onClick={() => setCurrentView(AppView.CABINET)} className="bg-white text-slate-900 p-5 rounded-[2rem] shadow-xl shadow-slate-200/50 border border-slate-100 flex flex-col items-center justify-center group active:scale-95 transition-all">
-                        <div className="w-10 h-10 bg-indigo-50 text-indigo-500 rounded-2xl flex items-center justify-center text-xl mb-3">🗄️</div>
-                        <h3 className="font-bold text-sm leading-tight">Virtual Cabinet</h3>
-                        <p className="text-[8px] text-slate-400 font-black uppercase tracking-widest mt-1">Check Expiry</p>
-                    </button>
-
-                    <button onClick={() => setCurrentView(AppView.EMERGENCY)} className="bg-slate-900 text-white p-5 rounded-[2rem] shadow-xl shadow-slate-900/20 flex flex-col items-center justify-center group active:scale-95 transition-all relative overflow-hidden">
-                        <div className="absolute top-0 right-0 p-2 opacity-10 text-3xl">🆘</div>
-                        <div className="w-10 h-10 bg-rose-500 text-white rounded-2xl flex items-center justify-center text-xl mb-3 shadow-lg shadow-rose-500/40">❤️</div>
-                        <h3 className="font-bold text-sm leading-tight">Life Saver</h3>
-                        <p className="text-[8px] text-slate-400 font-black uppercase tracking-widest mt-1">QR Wallpaper</p>
-                    </button>
+              {isOffline && (
+                <div className="mb-6 bg-slate-800 text-white p-4 rounded-2xl flex items-center shadow-lg animate-fade-in">
+                  <svg
+                    className="w-6 h-6 mr-3 text-slate-400"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M18.364 5.636a9 9 0 010 12.728m0 0l-2.829-2.829m2.829 2.829L21 21M15.536 8.464a5 5 0 010 7.072m0 0l-2.829-2.829m-4.243 2.829a4.978 4.978 0 01-1.414-2.83m-1.414 5.658a9 9 0 01-2.167-9.238m7.824 2.167a1 1 0 111.414 1.414m-1.414-1.414L3 3m8.293 8.293l1.414 1.414"
+                    />
+                  </svg>
+                  <div>
+                    <h4 className="text-sm font-bold">You are Offline</h4>
+                    <p className="text-[10px] text-slate-400">
+                      Scanner & Doctor AI require internet. Local history & alarms are active.
+                    </p>
+                  </div>
                 </div>
-                
-                <div className="mt-4">
-                    <button onClick={() => setCurrentView(AppView.DERMA)} className="w-full bg-gradient-to-r from-violet-600 to-indigo-600 text-white p-6 rounded-[2.5rem] shadow-xl shadow-violet-900/20 flex items-center justify-between group active:scale-95 transition-all relative overflow-hidden">
-                         <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/cubes.png')] opacity-10"></div>
-                         <div className="flex items-center space-x-4 relative z-10">
-                             <div className="w-12 h-12 bg-white/20 backdrop-blur-md rounded-2xl flex items-center justify-center text-2xl shadow-inner border border-white/20">
-                                 🧬
-                             </div>
-                             <div className="text-left">
-                                 <h3 className="font-black text-lg leading-tight">Derma-Scan</h3>
-                                 <p className="text-[10px] text-violet-200 font-black uppercase tracking-widest">AI Skin Analysis</p>
-                             </div>
-                         </div>
-                         <div className="w-8 h-8 bg-white/10 rounded-full flex items-center justify-center relative z-10">
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M9 5l7 7-7 7" /></svg>
-                         </div>
-                    </button>
-                </div>
+              )}
 
-                {!isPremium && !isOffline && (
-                    <div onClick={() => setShowPremiumModal(true)} className="mt-6 bg-slate-900 text-white p-7 rounded-[3rem] shadow-2xl shadow-slate-900/20 flex justify-between items-center cursor-pointer transform transition-all hover:translate-y-[-2px] active:scale-95 group relative overflow-hidden border border-slate-800">
-                        <div className="absolute inset-0 bg-gradient-to-br from-slate-800 to-slate-900 z-0"></div>
-                        <div className="absolute -top-12 -right-12 w-48 h-48 bg-white opacity-[0.05] rounded-full blur-3xl group-hover:opacity-10 transition-opacity"></div>
-                        <div className="relative z-10 text-left">
-                            <h3 className="font-extrabold text-xl flex items-center tracking-tight">Expert Insights <span className="ml-2">💎</span></h3>
-                            <p className="text-[10px] text-slate-500 mt-1 font-black uppercase tracking-widest opacity-80">Unlock Detailed Safety Reports</p>
-                        </div>
-                        <div className="relative z-10 bg-white text-slate-900 px-6 py-3 rounded-2xl font-black text-xs shadow-xl tracking-widest uppercase">₹99</div>
+              {healthTip && !isOffline && (
+                <div className="mb-8 p-6 bg-white border border-teal-50/50 rounded-[2.5rem] flex items-start shadow-xl shadow-teal-900/5 animate-slide-up hover:shadow-teal-900/10 transition-shadow">
+                  <div className="w-12 h-12 bg-teal-50 rounded-2xl flex items-center justify-center mr-4 shrink-0 text-2xl shadow-inner">
+                    💊
+                  </div>
+                  <div>
+                    <h4 className="text-[10px] font-black text-teal-600/70 uppercase tracking-widest mb-1.5">
+                      Smart Tip
+                    </h4>
+                    <span className="text-sm text-slate-700 font-bold leading-relaxed">{healthTip}</span>
+                  </div>
+                </div>
+              )}
+
+              <Scanner
+                familyMembers={familyMembers}
+                onScanComplete={handleScanComplete}
+                onError={(msg) => showToast(msg)}
+              />
+
+              {/* Interactive Medical Store Locator Entry */}
+              <div className="mt-6">
+                <button
+                  onClick={() => openPharmaciesForMedicine()}
+                  className="w-full bg-gradient-to-r from-teal-600 to-emerald-600 text-white p-5 rounded-[2rem] shadow-xl shadow-teal-700/20 flex items-center justify-between active:scale-95 transition-all"
+                >
+                  <div className="flex items-center space-x-4">
+                    <div className="w-12 h-12 bg-white/20 rounded-2xl flex items-center justify-center text-2xl">
+                      🏥
                     </div>
-                )}
+                    <div className="text-left">
+                      <h3 className="font-black text-base leading-tight">Nearby Medical Stores</h3>
+                      <p className="text-[10px] text-teal-100 font-black uppercase tracking-widest mt-0.5">
+                        Open Now • Live Google Map & Routes
+                      </p>
+                    </div>
+                  </div>
+                  <div className="w-8 h-8 bg-white/15 rounded-full flex items-center justify-center">
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M9 5l7 7-7 7" />
+                    </svg>
+                  </div>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4 mt-4">
+                <button
+                  onClick={() => setCurrentView(AppView.SEARCH)}
+                  className="col-span-2 bg-blue-600 text-white p-5 rounded-[2rem] shadow-xl shadow-blue-600/20 border border-blue-500 flex items-center justify-center space-x-3 group active:scale-95 transition-all"
+                >
+                  <div className="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center text-xl">
+                    🔍
+                  </div>
+                  <div className="text-left">
+                    <h3 className="font-bold text-sm leading-tight">Search & Compare</h3>
+                    <p className="text-[8px] text-blue-200 font-black uppercase tracking-widest mt-0.5">
+                      Google Search Grounded
+                    </p>
+                  </div>
+                </button>
+
+                <button
+                  onClick={() => setCurrentView(AppView.CABINET)}
+                  className="bg-white text-slate-900 p-5 rounded-[2rem] shadow-xl shadow-slate-200/50 border border-slate-100 flex flex-col items-center justify-center group active:scale-95 transition-all"
+                >
+                  <div className="w-10 h-10 bg-indigo-50 text-indigo-500 rounded-2xl flex items-center justify-center text-xl mb-3">
+                    🗄️
+                  </div>
+                  <h3 className="font-bold text-sm leading-tight">Virtual Cabinet</h3>
+                  <p className="text-[8px] text-slate-400 font-black uppercase tracking-widest mt-1">
+                    Check Expiry
+                  </p>
+                </button>
+
+                <button
+                  onClick={() => setCurrentView(AppView.EMERGENCY)}
+                  className="bg-slate-900 text-white p-5 rounded-[2rem] shadow-xl shadow-slate-900/20 flex flex-col items-center justify-center group active:scale-95 transition-all relative overflow-hidden"
+                >
+                  <div className="absolute top-0 right-0 p-2 opacity-10 text-3xl">🆘</div>
+                  <div className="w-10 h-10 bg-rose-500 text-white rounded-2xl flex items-center justify-center text-xl mb-3 shadow-lg shadow-rose-500/40">
+                    ❤️
+                  </div>
+                  <h3 className="font-bold text-sm leading-tight">Life Saver</h3>
+                  <p className="text-[8px] text-slate-400 font-black uppercase tracking-widest mt-1">
+                    QR Wallpaper
+                  </p>
+                </button>
+              </div>
+
+              <div className="mt-4">
+                <button
+                  onClick={() => setCurrentView(AppView.DERMA)}
+                  className="w-full bg-gradient-to-r from-violet-600 to-indigo-600 text-white p-6 rounded-[2.5rem] shadow-xl shadow-violet-900/20 flex items-center justify-between group active:scale-95 transition-all relative overflow-hidden"
+                >
+                  <div className="flex items-center space-x-4 relative z-10">
+                    <div className="w-12 h-12 bg-white/20 backdrop-blur-md rounded-2xl flex items-center justify-center text-2xl shadow-inner border border-white/20">
+                      🧬
+                    </div>
+                    <div className="text-left">
+                      <h3 className="font-black text-lg leading-tight">Derma-Scan</h3>
+                      <p className="text-[10px] text-violet-200 font-black uppercase tracking-widest">
+                        AI Skin Analysis
+                      </p>
+                    </div>
+                  </div>
+                  <div className="w-8 h-8 bg-white/10 rounded-full flex items-center justify-center relative z-10">
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M9 5l7 7-7 7" />
+                    </svg>
+                  </div>
+                </button>
+              </div>
+
+              {!isPremium && !isOffline && (
+                <div
+                  onClick={() => setShowPremiumModal(true)}
+                  className="mt-6 bg-slate-900 text-white p-7 rounded-[3rem] shadow-2xl shadow-slate-900/20 flex justify-between items-center cursor-pointer transform transition-all hover:translate-y-[-2px] active:scale-95 group relative overflow-hidden border border-slate-800"
+                >
+                  <div className="relative z-10 text-left">
+                    <h3 className="font-extrabold text-xl flex items-center tracking-tight">
+                      Expert Insights <span className="ml-2">💎</span>
+                    </h3>
+                    <p className="text-[10px] text-slate-500 mt-1 font-black uppercase tracking-widest opacity-80">
+                      Unlock Detailed Safety Reports
+                    </p>
+                  </div>
+                  <div className="relative z-10 bg-white text-slate-900 px-6 py-3 rounded-2xl font-black text-xs shadow-xl tracking-widest uppercase">
+                    ₹99
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         );
+      case AppView.PHARMACIES:
+        return (
+          <MedicalStoreLocator
+            onBack={() => {
+              setSelectedPharmacyMedicine(null);
+              setCurrentView(AppView.HOME);
+            }}
+            initialMedicineName={selectedPharmacyMedicine}
+          />
+        );
       case AppView.SEARCH:
-          return <MedicineSearch onBack={() => setCurrentView(AppView.HOME)} />;
+        return (
+          <MedicineSearch
+            onBack={() => setCurrentView(AppView.HOME)}
+            onFindNearby={(name) => openPharmaciesForMedicine(name)}
+          />
+        );
       case AppView.REMINDERS:
-        return <div className="pb-24 bg-slate-50 min-h-screen"><Reminders reminders={reminders} addReminder={addReminder} updateReminder={updateReminder} deleteReminder={deleteReminder} toggleReminder={toggleReminder} notificationPermission={notificationPermission} onRequestNotificationPermission={requestNotificationPermission} /></div>;
+        return (
+          <div className="pb-24 bg-slate-50 min-h-screen">
+            <Reminders
+              reminders={reminders}
+              addReminder={addReminder}
+              updateReminder={updateReminder}
+              deleteReminder={deleteReminder}
+              toggleReminder={toggleReminder}
+              notificationPermission={notificationPermission}
+              onRequestNotificationPermission={requestNotificationPermission}
+            />
+          </div>
+        );
       case AppView.CABINET:
-          return <ExpiryCabinet items={cabinetItems} onDeleteItem={deleteCabinetItem} onClearExpired={clearExpiredCabinet} />;
+        return (
+          <ExpiryCabinet
+            items={cabinetItems}
+            onDeleteItem={deleteCabinetItem}
+            onClearExpired={clearExpiredCabinet}
+          />
+        );
       case AppView.EMERGENCY:
-          return <EmergencyWallpaper onBack={() => setCurrentView(AppView.HOME)} userDisplayName={currentUser?.displayName || undefined} />;
+        return (
+          <EmergencyWallpaper
+            onBack={() => setCurrentView(AppView.HOME)}
+            userDisplayName={currentUser?.displayName || undefined}
+          />
+        );
       case AppView.DERMA:
-          return <DermaScanner onBack={() => setCurrentView(AppView.HOME)} />;
+        return <DermaScanner onBack={() => setCurrentView(AppView.HOME)} />;
       case AppView.HISTORY:
-        return <div className="pb-24 bg-slate-50 min-h-screen"><History history={scanHistory} onSelectItem={(data) => { setScannedData(data); setOverdoseWarning(false); setIsPreviouslyScanned(true); }} onClearHistory={() => setScanHistory([])} /></div>;
+        return (
+          <div className="pb-24 bg-slate-50 min-h-screen">
+            <History
+              history={scanHistory}
+              onSelectItem={(data) => {
+                setScannedData(data);
+                setOverdoseWarning(false);
+                setIsPreviouslyScanned(true);
+              }}
+              onClearHistory={handleClearScanHistory}
+            />
+          </div>
+        );
       case AppView.DOCTOR_AI:
-        return <DoctorAI isPremium={isPremium} onOpenPremium={() => setShowPremiumModal(true)} userId={currentUser?.uid || 'guest'} messages={chatHistory} setMessages={setChatHistory} onClearChat={clearChatHistory} scanHistory={scanHistory} />;
+        return (
+          <DoctorAI
+            isPremium={isPremium}
+            onOpenPremium={() => setShowPremiumModal(true)}
+            userId={currentUser?.uid || 'guest'}
+            messages={chatHistory}
+            onAppendMessages={appendChatMessages}
+            onClearChat={clearChatHistory}
+            scanHistory={scanHistory}
+          />
+        );
       case AppView.INFO:
-          return <div className="pb-24 bg-slate-50 min-h-screen"><LegalAndHelp /></div>;
+        return (
+          <div className="pb-24 bg-slate-50 min-h-screen">
+            <LegalAndHelp />
+          </div>
+        );
       case AppView.PROFILE:
-          return (
-            <div className="pb-24 bg-slate-50 min-h-screen">
-              <Profile 
-                isPremium={isPremium} 
-                familyMembers={familyMembers} 
-                setFamilyMembers={setFamilyMembers} 
-                user={currentUser}
-                onLogin={handleLogin}
-                onLogout={handleLogout}
-              />
-            </div>
-          );
+        return (
+          <div className="pb-24 bg-slate-50 min-h-screen">
+            <Profile
+              isPremium={isPremium}
+              familyMembers={familyMembers}
+              onSaveMember={handleSaveFamilyMember}
+              onRemoveMember={handleRemoveFamilyMember}
+              user={currentUser}
+              onLogin={handleLogin}
+              onLogout={handleLogout}
+            />
+          </div>
+        );
       default:
         return <div className="p-10 text-center">View not found</div>;
     }
@@ -422,51 +875,129 @@ const App: React.FC = () => {
 
   return (
     <div className="max-w-md mx-auto min-h-screen relative shadow-2xl overflow-hidden font-sans text-slate-800 bg-slate-50">
+      {mapsQuotaExceeded && (
+        <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
+          <span>
+            Google Maps Platform quota reached. If you are the app owner, visit{' '}
+            <a
+              href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline font-semibold text-amber-950 hover:text-amber-800"
+            >
+              maps developer site
+            </a>{' '}
+            for instructions to update your account.
+          </span>
+        </div>
+      )}
+
+      {toastMessage && (
+        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[150] max-w-sm bg-slate-900 text-white px-5 py-3 rounded-2xl shadow-xl text-xs font-bold flex items-center space-x-3">
+          <span>{toastMessage}</span>
+          <button onClick={() => setToastMessage(null)} className="text-slate-400 font-black">
+            ✕
+          </button>
+        </div>
+      )}
+
       <main className="min-h-screen relative z-10 overflow-y-auto hide-scrollbar bg-slate-50">
         {renderContent()}
       </main>
 
       {activeAlarm && (
-          <AlarmRingingModal 
-            reminder={activeAlarm} 
-            onTake={() => { setActiveAlarm(null); toggleReminder(activeAlarm.id); }}
-            onSnooze={(mins) => { setActiveAlarm(null); }}
-            onSkip={() => { setActiveAlarm(null); }}
-            notificationPermission={notificationPermission}
-          />
+        <AlarmRingingModal
+          reminder={activeAlarm}
+          onTake={() => {
+            setActiveAlarm(null);
+            toggleReminder(activeAlarm.id);
+          }}
+          onSnooze={() => {
+            setActiveAlarm(null);
+          }}
+          onSkip={() => {
+            setActiveAlarm(null);
+          }}
+          notificationPermission={notificationPermission}
+        />
       )}
-      
+
       {showPremiumModal && (
-        <PremiumModal 
-          isOpen={showPremiumModal} 
-          onClose={() => setShowPremiumModal(false)} 
-          onUpgrade={handleUpgrade} 
+        <PremiumModal
+          isOpen={showPremiumModal}
+          onClose={() => setShowPremiumModal(false)}
+          onUpgrade={handleUpgrade}
         />
       )}
 
       {!scannedData && !activeAlarm && (
         <div className="fixed bottom-0 left-0 right-0 max-w-md mx-auto z-[100] bg-white border-t border-slate-100 shadow-[0_-5px_20px_rgba(0,0,0,0.05)] pb-safe">
-            <nav className="flex justify-around items-center px-2 py-3">
-                {[
-                    { view: AppView.HOME, icon: "M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z M15 13a3 3 0 11-6 0 3 3 0 016 0z", label: "Scan" },
-                    { view: AppView.HISTORY, icon: "M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z", label: "History" },
-                    { view: AppView.REMINDERS, icon: "M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9", label: "Alarms" },
-                    { view: AppView.DOCTOR_AI, icon: "M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z", label: "Doctor" },
-                    { view: AppView.PROFILE, icon: "M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14", label: "Profile" }
-                ].map((item) => {
-                    const isActive = currentView === item.view || (item.view === AppView.HOME && (currentView === AppView.SCANNER || currentView === AppView.DERMA || currentView === AppView.SEARCH));
-                    return (
-                        <button key={item.label} onClick={() => setCurrentView(item.view)} className={`flex flex-col items-center justify-center w-14 py-1 rounded-xl transition-all duration-300 ${isActive ? 'text-slate-900' : 'text-slate-400 hover:text-slate-600'}`}>
-                            <div className={`mb-1 transition-all duration-300 ${isActive ? 'bg-slate-900 text-white p-2.5 rounded-2xl shadow-lg' : ''}`}>
-                                <svg className={`w-6 h-6 ${isActive ? 'stroke-2' : 'stroke-[1.5]'}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" d={item.icon} />
-                                </svg>
-                            </div>
-                            {!isActive && <span className="text-[9px] font-bold tracking-wide">{item.label}</span>}
-                        </button>
-                    );
-                })}
-            </nav>
+          <nav className="flex justify-around items-center px-1.5 py-2.5">
+            {[
+              {
+                view: AppView.HOME,
+                icon: 'M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z M15 13a3 3 0 11-6 0 3 3 0 016 0z',
+                label: 'Scan',
+              },
+              {
+                view: AppView.PHARMACIES,
+                icon: 'M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z M15 11a3 3 0 11-6 0 3 3 0 016 0z',
+                label: 'Stores',
+              },
+              {
+                view: AppView.REMINDERS,
+                icon: 'M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9',
+                label: 'Alarms',
+              },
+              {
+                view: AppView.DOCTOR_AI,
+                icon: 'M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z',
+                label: 'Doctor',
+              },
+              {
+                view: AppView.HISTORY,
+                icon: 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z',
+                label: 'History',
+              },
+              {
+                view: AppView.PROFILE,
+                icon: 'M5.121 17.804A13.937 13.937 0 0112 16c2.5 0 4.847.655 6.879 1.804M15 10a3 3 0 11-6 0 3 3 0 016 0zm6 2a9 9 0 11-18 0 9 9 0 0118 0z',
+                label: 'Profile',
+              },
+            ].map((item) => {
+              const isActive =
+                currentView === item.view ||
+                (item.view === AppView.HOME &&
+                  (currentView === AppView.SCANNER ||
+                    currentView === AppView.DERMA ||
+                    currentView === AppView.SEARCH));
+              return (
+                <button
+                  key={item.label}
+                  onClick={() => setCurrentView(item.view)}
+                  className={`flex flex-col items-center justify-center w-13 py-1 rounded-xl transition-all duration-300 ${
+                    isActive ? 'text-slate-900' : 'text-slate-400 hover:text-slate-600'
+                  }`}
+                >
+                  <div
+                    className={`mb-1 transition-all duration-300 ${
+                      isActive ? 'bg-slate-900 text-white p-2 rounded-2xl shadow-lg' : ''
+                    }`}
+                  >
+                    <svg
+                      className={`w-5 h-5 ${isActive ? 'stroke-2' : 'stroke-[1.5]'}`}
+                      fill="none"
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                    >
+                      <path strokeLinecap="round" strokeLinejoin="round" d={item.icon} />
+                    </svg>
+                  </div>
+                  {!isActive && <span className="text-[9px] font-bold tracking-wide">{item.label}</span>}
+                </button>
+              );
+            })}
+          </nav>
         </div>
       )}
     </div>

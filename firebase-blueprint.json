@@ -1,0 +1,350 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public/app-level profile preferences for an authenticated MediIQ user (PII isolated in private subcollection).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "isPremium": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "isPremium", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII document storing user email and billing transaction reference.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 254
+        },
+        "txnId": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "updatedAt"]
+    },
+    "Reminder": {
+      "title": "Reminder",
+      "description": "Scheduled medication intake alarm for a user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "medicineName": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "dose": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "time": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "foodContext": {
+          "type": "string",
+          "enum": ["before_food", "after_food", "empty_stomach", "any"]
+        },
+        "repeat": {
+          "type": "string",
+          "enum": ["daily", "alternate", "custom"]
+        },
+        "customDays": {
+          "type": "array"
+        },
+        "soundType": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "voiceTone": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "voiceGender": {
+          "type": "string",
+          "enum": ["male", "female"]
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "snoozedUntil": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "number"
+        },
+        "serverCreatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "medicineName",
+        "dose",
+        "time",
+        "foodContext",
+        "repeat",
+        "soundType",
+        "active",
+        "createdAt",
+        "serverCreatedAt",
+        "updatedAt"
+      ]
+    },
+    "ScanHistoryItem": {
+      "title": "ScanHistoryItem",
+      "description": "Scanned medicine record with AI analysis payload.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "medicineName": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "timestamp": {
+          "type": "number"
+        },
+        "data": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "userId", "medicineName", "timestamp", "data", "createdAt"]
+    },
+    "FamilyMember": {
+      "title": "FamilyMember",
+      "description": "Family health profile used to personalize medication safety analysis.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "ageGroup": {
+          "type": "string",
+          "enum": ["child", "adult", "senior"]
+        },
+        "gender": {
+          "type": "string",
+          "enum": ["male", "female"]
+        },
+        "isPregnant": {
+          "type": "boolean"
+        },
+        "isBreastfeeding": {
+          "type": "boolean"
+        },
+        "language": {
+          "type": "string",
+          "enum": ["english", "hindi", "hinglish"]
+        },
+        "avatar": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "name",
+        "ageGroup",
+        "gender",
+        "isPregnant",
+        "isBreastfeeding",
+        "language",
+        "avatar",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CabinetItem": {
+      "title": "CabinetItem",
+      "description": "Virtual medicine cabinet item tracking expiry dates.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "medicineName": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "expiryDate": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "addedAt": {
+          "type": "number"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "isExpired": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "userId", "medicineName", "expiryDate", "addedAt", "isExpired", "createdAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Doctor AI conversation message persisted per user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "assistant"]
+        },
+        "content": {
+          "type": "string",
+          "maxLength": 12000
+        },
+        "timestamp": {
+          "type": "number"
+        },
+        "mode": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "groundingLinks": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "userId", "role", "content", "timestamp", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profile preferences and premium status, readable/writable only by the owning user."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Isolated PII (email, transaction reference) accessible only by the owning user."
+    },
+    "/users/{userId}/reminders/{reminderId}": {
+      "schema": { "$ref": "#/entities/Reminder" },
+      "description": "User's scheduled medicine reminders."
+    },
+    "/users/{userId}/scanHistory/{scanId}": {
+      "schema": { "$ref": "#/entities/ScanHistoryItem" },
+      "description": "User's medicine scan history."
+    },
+    "/users/{userId}/familyMembers/{memberId}": {
+      "schema": { "$ref": "#/entities/FamilyMember" },
+      "description": "User's family health profiles."
+    },
+    "/users/{userId}/cabinet/{itemId}": {
+      "schema": { "$ref": "#/entities/CabinetItem" },
+      "description": "User's virtual medicine cabinet expiry tracker."
+    },
+    "/users/{userId}/chatMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "User's multi-turn Doctor AI chat messages."
+    }
+  }
+}

@@ -1,10 +1,10 @@
 
-// @ts-nocheck
-// Firebase is temporarily disabled to ensure the app works immediately on HopWeb/Sandbox environments without domain whitelisting issues.
-// This allows the Scanner and Doctor AI to function using LocalStorage for session management instead.
+import { initializeApp } from 'firebase/app';
+import { getAuth, GoogleAuthProvider } from 'firebase/auth';
+import { getFirestore } from 'firebase/firestore';
+import firebaseConfig from './firebase-applet-config.json';
 
-const app = null;
-const auth = null;
-const googleProvider = null;
-
-export { app, auth, googleProvider };
+const app = initializeApp(firebaseConfig);
+export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId); // Needed when dealing with Enterprise DB
+export const auth = getAuth(app);
+export const googleProvider = new GoogleAuthProvider();

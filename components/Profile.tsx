@@ -5,13 +5,14 @@ import { FamilyMember, AgeGroup, Gender, Language, User } from '../types';
 interface ProfileProps {
   isPremium: boolean;
   familyMembers: FamilyMember[];
-  setFamilyMembers: (members: FamilyMember[]) => void;
+  onSaveMember: (member: FamilyMember) => void;
+  onRemoveMember: (id: string) => void;
   user: User | null;
   onLogin: () => void;
   onLogout: () => void;
 }
 
-const Profile: React.FC<ProfileProps> = ({ isPremium, familyMembers, setFamilyMembers, user, onLogin, onLogout }) => {
+const Profile: React.FC<ProfileProps> = ({ isPremium, familyMembers, onSaveMember, onRemoveMember, user, onLogin, onLogout }) => {
   const [showModal, setShowModal] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   
@@ -39,23 +40,18 @@ const Profile: React.FC<ProfileProps> = ({ isPremium, familyMembers, setFamilyMe
   };
 
   const handleSave = () => {
-    if (!name) return;
+    if (!name.trim()) return;
     
     if (editingId) {
-        // Update existing
-        const updatedMembers = familyMembers.map(m => {
-            if (m.id === editingId) {
-                return { ...m, name, ageGroup: age, gender, language: lang };
-            }
-            return m;
-        });
-        setFamilyMembers(updatedMembers);
+        const existing = familyMembers.find(m => m.id === editingId);
+        if (existing) {
+            onSaveMember({ ...existing, name: name.trim(), ageGroup: age, gender, language: lang });
+        }
     } else {
-        // Add new
         const avatars = ['🧑', '👧', '👶', '👵', '👴', '👲'];
         const newMember: FamilyMember = {
           id: crypto.randomUUID(),
-          name,
+          name: name.trim(),
           ageGroup: age,
           gender,
           isPregnant: false,
@@ -63,7 +59,7 @@ const Profile: React.FC<ProfileProps> = ({ isPremium, familyMembers, setFamilyMe
           language: lang,
           avatar: avatars[Math.floor(Math.random() * avatars.length)]
         };
-        setFamilyMembers([...familyMembers, newMember]);
+        onSaveMember(newMember);
     }
     setShowModal(false);
   };
@@ -71,9 +67,7 @@ const Profile: React.FC<ProfileProps> = ({ isPremium, familyMembers, setFamilyMe
   const removeMember = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
     if (id === 'me') return;
-    if (confirm("Remove this profile?")) {
-      setFamilyMembers(familyMembers.filter(m => m.id !== id));
-    }
+    onRemoveMember(id);
   };
 
   return (
