@@ -317,7 +317,7 @@ const generateContentWithFallback = async (
   throw lastError;
 };
 
-async function startServer() {
+export function createApp() {
   const app = express();
   app.use(express.json({ limit: "25mb" }));
 
@@ -767,6 +767,12 @@ async function startServer() {
     }
   });
 
+  return app;
+}
+
+async function startServer() {
+  const app = createApp();
+
   if (isProduction) {
     const distPath = path.resolve(process.cwd(), "dist");
     app.use(express.static(distPath));
@@ -907,7 +913,11 @@ async function startServer() {
   });
 }
 
-startServer().catch((err) => {
-  console.error("Failed to start server:", err);
-  process.exit(1);
-});
+// On Vercel the API runs as a serverless function (api/[...path].ts imports
+// createApp); only start the long-lived HTTP/WebSocket server elsewhere.
+if (!process.env.VERCEL) {
+  startServer().catch((err) => {
+    console.error("Failed to start server:", err);
+    process.exit(1);
+  });
+}
