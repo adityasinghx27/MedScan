@@ -310,8 +310,9 @@ const DoctorAI: React.FC<DoctorAIProps> = ({
             {messages.length > 1 && (
               <button
                 onClick={onClearChat}
-                className="p-2.5 bg-slate-50 text-slate-400 rounded-xl hover:text-rose-500 hover:bg-rose-50 transition-all active:scale-90"
+                className="p-2.5 bg-slate-50 text-slate-600 rounded-xl hover:text-rose-600 hover:bg-rose-50 transition-all active:scale-90"
                 title="Clear Chat"
+                aria-label="Clear chat"
               >
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path
@@ -327,7 +328,7 @@ const DoctorAI: React.FC<DoctorAIProps> = ({
         </div>
 
         {/* AI Reasoning & Grounding Mode Selector */}
-        <div className="mt-3 flex items-center space-x-1.5 overflow-x-auto no-scrollbar pb-0.5">
+        <div className="mt-3 flex flex-wrap items-center gap-1.5 pb-0.5">
           {CHAT_MODES.map((m) => (
             <button
               key={m.id}
@@ -462,12 +463,12 @@ const DoctorAI: React.FC<DoctorAIProps> = ({
         ) : (
           <>
             {(messages.length < 3 || mode === 'maps') && !isLoading && (
-              <div className="flex overflow-x-auto no-scrollbar space-x-2 mb-3">
+              <div className="flex flex-wrap gap-2 mb-3">
                 {quickPrompts.map((p) => (
                   <button
                     key={p}
                     onClick={() => handleSend(p)}
-                    className="shrink-0 bg-white border border-slate-200 text-slate-500 px-4 py-2 rounded-xl text-[9px] font-black uppercase tracking-widest hover:bg-indigo-50 hover:text-indigo-600 hover:border-indigo-100 transition-all active:scale-95 shadow-sm"
+                    className="bg-white border border-slate-300 text-slate-700 px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-200 transition-all active:scale-95 shadow-sm"
                   >
                     {p}
                   </button>
@@ -497,6 +498,7 @@ const DoctorAI: React.FC<DoctorAIProps> = ({
                     : 'text-slate-400 hover:text-indigo-500 bg-slate-50'
                 }`}
                 title={isListening ? 'Stop dictation' : 'Dictate text'}
+                aria-label={isListening ? 'Stop dictation' : 'Dictate text'}
               >
                 {isListening ? (
                   <div className="w-3 h-3 bg-white rounded-sm animate-bounce"></div>
@@ -514,6 +516,7 @@ const DoctorAI: React.FC<DoctorAIProps> = ({
 
               <button
                 onClick={() => handleSend(input)}
+                aria-label="Send message"
                 disabled={!input.trim() || isLoading}
                 className={`w-12 h-12 rounded-2xl flex items-center justify-center transition-all ${
                   input.trim()
@@ -528,7 +531,7 @@ const DoctorAI: React.FC<DoctorAIProps> = ({
             </div>
           </>
         )}
-        <p className="text-center text-[8px] font-black text-slate-300 uppercase tracking-[0.25em] mt-3 leading-relaxed px-4">
+        <p className="text-center text-[10px] font-bold text-slate-600 uppercase tracking-[0.18em] mt-3 leading-relaxed px-4">
           AI Doctor can make mistakes. For serious conditions, see a human doctor immediately.
         </p>
       </div>
