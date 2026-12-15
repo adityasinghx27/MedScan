@@ -1,4 +1,4 @@
-import { createApp } from "../server.ts";
+import { createApp } from "../server.js";
 
 // Shared Express app for all Vercel serverless API routes. Each file under
 // api/ is a function; Vercel passes the original /api/... path through, so
