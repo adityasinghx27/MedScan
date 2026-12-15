@@ -26,6 +26,36 @@ const Scanner: React.FC<ScannerProps> = ({ familyMembers, onScanComplete, onErro
 
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const galleryInputRef = useRef<HTMLInputElement>(null);
+  const [pickerHint, setPickerHint] = useState<string | null>(null);
+  const awaitingPickerRef = useRef(false);
+
+  // If the camera/file picker never opens (common on desktop browsers),
+  // say so and point to Gallery Import instead of doing nothing.
+  const openPicker = (input: HTMLInputElement | null, kind: 'camera' | 'gallery') => {
+    if (!input) {
+      setPickerHint('The file picker could not be opened here. Please try Gallery Import below.');
+      return;
+    }
+    awaitingPickerRef.current = true;
+    setPickerHint(
+      kind === 'camera'
+        ? 'Opening camera… If nothing opens, use Gallery Import below to choose a photo.'
+        : 'Opening your gallery…'
+    );
+    input.click();
+    const onFocus = () => {
+      window.setTimeout(() => {
+        if (awaitingPickerRef.current) {
+          awaitingPickerRef.current = false;
+          setPickerHint(
+            'No photo was selected. If the camera did not open on this device, use Gallery Import below instead.'
+          );
+        }
+      }, 700);
+      window.removeEventListener('focus', onFocus);
+    };
+    window.addEventListener('focus', onFocus);
+  };
 
   const checkOnline = () => {
       if (!navigator.onLine) {
@@ -37,15 +67,17 @@ const Scanner: React.FC<ScannerProps> = ({ familyMembers, onScanComplete, onErro
 
   const triggerCamera = () => {
       setScanError(null);
-      if (checkOnline()) cameraInputRef.current?.click();
+      if (checkOnline()) openPicker(cameraInputRef.current, 'camera');
   };
-  
+
   const triggerGallery = () => {
       setScanError(null);
-      if (checkOnline()) galleryInputRef.current?.click();
+      if (checkOnline()) openPicker(galleryInputRef.current, 'gallery');
   };
 
   const handleFileChange = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
+    awaitingPickerRef.current = false;
+    setPickerHint(null);
     const files = e.target.files;
     if (!files || files.length === 0) return;
     
@@ -195,8 +227,15 @@ const Scanner: React.FC<ScannerProps> = ({ familyMembers, onScanComplete, onErro
 
   return (
     <div className="flex flex-col items-center w-full">
-      <input type="file" accept="image/*" capture="environment" ref={cameraInputRef} onChange={handleFileChange} className="hidden" />
-      <input type="file" accept="image/*" ref={galleryInputRef} onChange={handleFileChange} className="hidden" />
+      <input type="file" accept="image/*" capture="environment" ref={cameraInputRef} onChange={handleFileChange} className="sr-only" aria-label="Take a photo of the medicine" />
+      <input type="file" accept="image/*" ref={galleryInputRef} onChange={handleFileChange} className="sr-only" aria-label="Choose a medicine photo from your gallery" />
+
+      {pickerHint && (
+        <div role="status" className="w-full mb-4 bg-amber-50 border border-amber-200 text-amber-900 px-4 py-3 rounded-2xl text-xs font-bold flex items-center justify-between gap-3">
+          <span>{pickerHint}</span>
+          <button onClick={() => setPickerHint(null)} aria-label="Dismiss" className="shrink-0 font-black px-1">✕</button>
+        </div>
+      )}
 
       {/* Offline Modal */}
       {showOfflineModal && (
@@ -291,12 +330,12 @@ const Scanner: React.FC<ScannerProps> = ({ familyMembers, onScanComplete, onErro
                            <div key={i} className="relative w-24 h-24 rounded-[2rem] overflow-hidden border-4 border-white shadow-xl animate-fade-in group">
                                <img src={img} className="w-full h-full object-cover transition-transform group-hover:scale-110" />
                                <div className="absolute inset-0 bg-black/10 group-hover:bg-transparent transition-all"></div>
-                               <button onClick={() => removeImage(i)} className="absolute top-1.5 right-1.5 bg-rose-500 text-white w-7 h-7 rounded-2xl flex items-center justify-center shadow-lg border-2 border-white transform active:scale-90 transition-transform">
+                               <button onClick={() => removeImage(i)} aria-label="Remove this photo" className="absolute top-1.5 right-1.5 bg-rose-500 text-white w-7 h-7 rounded-2xl flex items-center justify-center shadow-lg border-2 border-white transform active:scale-90 transition-transform">
                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M6 18L18 6M6 6l12 12" /></svg>
                                </button>
                            </div>
                        ))}
-                       <button onClick={triggerCamera} className="w-24 h-24 rounded-[2rem] border-2 border-dashed border-slate-200 flex flex-col items-center justify-center text-slate-300 hover:border-teal-400 hover:text-teal-400 transition-all bg-white shadow-inner">
+                       <button onClick={triggerCamera} aria-label="Add another photo" className="w-24 h-24 rounded-[2rem] border-2 border-dashed border-slate-300 flex flex-col items-center justify-center text-slate-500 hover:border-teal-500 hover:text-teal-600 transition-all bg-white shadow-inner">
                             <svg className="w-6 h-6 mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 4v16m8-8H4" /></svg>
                             <span className="text-[7px] font-black uppercase tracking-widest">Add More</span>
                        </button>
@@ -351,7 +390,7 @@ const Scanner: React.FC<ScannerProps> = ({ familyMembers, onScanComplete, onErro
                         </div>
                         <div className="text-left">
                             <span className="block text-white text-3xl font-black tracking-tighter leading-none mb-1.5">Gallery Import</span>
-                            <span className="text-indigo-100/50 text-[10px] font-black uppercase tracking-[0.3em]">AI Image Analysis</span>
+                            <span className="text-indigo-100 text-[11px] font-black uppercase tracking-[0.3em]">AI Image Analysis</span>
                         </div>
                     </div>
                     <div className="w-12 h-12 rounded-full bg-white/10 flex items-center justify-center text-white/60">

@@ -477,13 +477,14 @@ const LocatorInner: React.FC<{
             }}
             className="shrink-0 p-2 rounded-xl bg-teal-50 text-teal-700 text-xs font-black"
             title="Refresh near my location"
+            aria-label="Refresh near my location"
           >
             ↻
           </button>
         </div>
 
         {!hasUserFix && !locating && (
-          <p className="text-[11px] font-bold text-slate-400">
+          <p className="text-[11px] font-bold text-slate-600">
             Location permission not granted — showing default city center. Search your area above!
           </p>
         )}
@@ -779,6 +780,270 @@ const LocatorInner: React.FC<{
   );
 };
 
+
+interface OsmStore {
+  id: number;
+  name: string;
+  address: string;
+  lat: number;
+  lng: number;
+  distanceMeters: number;
+  openingHours?: string;
+  phone?: string;
+}
+
+/**
+ * Keyless store finder used when no Google Maps API key is configured.
+ * Uses OpenStreetMap data (Overpass + Nominatim) and an OSM map embed,
+ * with directions handed off to Google Maps search (no key needed).
+ */
+const KeylessStoreFinder: React.FC<{ initialMedicineName?: string | null }> = ({
+  initialMedicineName,
+}) => {
+  const [center, setCenter] = useState<{ lat: number; lng: number }>(DEFAULT_CENTER);
+  const [hasFix, setHasFix] = useState(false);
+  const [stores, setStores] = useState<OsmStore[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+
+  const loadStores = useCallback(async (c: { lat: number; lng: number }) => {
+    setLoading(true);
+    try {
+      const q = `[out:json][timeout:20];(node["amenity"="pharmacy"](around:6000,${c.lat},${c.lng});way["amenity"="pharmacy"](around:6000,${c.lat},${c.lng}););out center 40;`;
+      let data: any = null;
+      for (const endpoint of [
+        'https://overpass-api.de/api/interpreter',
+        'https://overpass.kumi.systems/api/interpreter',
+      ]) {
+        try {
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            body: `data=${encodeURIComponent(q)}`,
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          });
+          if (!res.ok) continue;
+          const parsed = await res.json().catch(() => null);
+          if (parsed?.elements) { data = parsed; break; }
+        } catch { /* try next endpoint */ }
+      }
+      if (!data) throw new Error('overpass');
+      const list: OsmStore[] = (data.elements || [])
+        .map((el: any) => {
+          const lat = el.lat ?? el.center?.lat;
+          const lng = el.lon ?? el.center?.lon;
+          if (lat == null || lng == null) return null;
+          const tags = el.tags || {};
+          const address = [tags['addr:street'], tags['addr:suburb'], tags['addr:city']]
+            .filter(Boolean)
+            .join(', ');
+          return {
+            id: el.id,
+            name: tags.name || 'Medical Store',
+            address: address || 'Address not listed on OpenStreetMap',
+            lat,
+            lng,
+            distanceMeters: haversineMeters(c, { lat, lng }),
+            openingHours: tags.opening_hours,
+            phone: tags.phone || tags['contact:phone'],
+          } as OsmStore;
+        })
+        .filter(Boolean)
+        .sort((a: OsmStore, b: OsmStore) => a.distanceMeters - b.distanceMeters)
+        .slice(0, 20);
+      setStores(list);
+      setNotice(
+        list.length === 0
+          ? 'No pharmacies are mapped near this spot yet. Use the buttons below to search in Google Maps.'
+          : null
+      );
+    } catch {
+      setStores([]);
+      setNotice('The in-app store list could not be loaded right now — the map above and the Google Maps buttons below still work.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!navigator.geolocation) {
+      void loadStores(DEFAULT_CENTER);
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const c = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        setCenter(c);
+        setHasFix(true);
+        void loadStores(c);
+      },
+      () => {
+        setNotice('Location permission was not granted, so this shows a default city area. Search your area below, or open Google Maps.');
+        void loadStores(DEFAULT_CENTER);
+      },
+      { timeout: 6000, maximumAge: 60000 }
+    );
+  }, [loadStores]);
+
+  const searchArea = async () => {
+    if (!query.trim()) return;
+    setLoading(true);
+    try {
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(query.trim())}`
+      );
+      const data = await res.json();
+      if (!data?.[0]) {
+        setNotice('That area was not found. Try a nearby town, area name or PIN code.');
+        setLoading(false);
+        return;
+      }
+      const c = { lat: parseFloat(data[0].lat), lng: parseFloat(data[0].lon) };
+      setCenter(c);
+      setHasFix(true);
+      await loadStores(c);
+    } catch {
+      setNotice('Area search failed. Please try again.');
+      setLoading(false);
+    }
+  };
+
+  const mapsSearchUrl = `https://www.google.com/maps/search/${encodeURIComponent(
+    `medical store pharmacy${initialMedicineName ? ` ${initialMedicineName}` : ''}`
+  )}/@${center.lat},${center.lng},14z`;
+  const d = 0.03;
+  const osmEmbed = `https://www.openstreetmap.org/export/embed.html?bbox=${center.lng - d}%2C${center.lat - d}%2C${center.lng + d}%2C${center.lat + d}&layer=mapnik&marker=${center.lat}%2C${center.lng}`;
+
+  return (
+    <div className="space-y-4">
+      <div className="bg-white p-4 rounded-3xl shadow-sm border border-slate-100 space-y-3">
+        <div className="flex space-x-2">
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && void searchArea()}
+            placeholder="Search area, town or PIN code..."
+            aria-label="Search area, town or PIN code"
+            className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm font-bold text-slate-800 outline-none focus:ring-2 focus:ring-teal-500"
+          />
+          <button
+            onClick={() => void searchArea()}
+            disabled={loading || !query.trim()}
+            className="px-4 py-2.5 bg-teal-600 text-white rounded-xl font-black text-xs uppercase tracking-wider disabled:opacity-50"
+          >
+            Find
+          </button>
+        </div>
+        <p className="text-[11px] font-bold text-slate-600">
+          {hasFix
+            ? 'Showing pharmacies mapped on OpenStreetMap near you.'
+            : 'Showing pharmacies mapped on OpenStreetMap. Allow location for stores near you.'}
+        </p>
+      </div>
+
+      <div className="bg-white rounded-3xl overflow-hidden shadow-md border border-slate-200">
+        <iframe
+          title="Map of nearby medical stores"
+          src={osmEmbed}
+          className="w-full h-[320px] border-0 block"
+          loading="lazy"
+        />
+      </div>
+
+      <a
+        href={mapsSearchUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="block w-full py-3.5 bg-slate-900 text-white text-center rounded-2xl text-xs font-black uppercase tracking-wider"
+      >
+        Open nearby stores in Google Maps ↗
+      </a>
+
+      <div className="grid grid-cols-3 gap-2">
+        {[
+          { label: 'Open now', q: 'pharmacy open now' },
+          { label: '24/7 chemist', q: '24 hour pharmacy chemist' },
+          { label: 'Jan Aushadhi', q: 'Jan Aushadhi Kendra' },
+        ].map((chip) => (
+          <a
+            key={chip.label}
+            href={`https://www.google.com/maps/search/${encodeURIComponent(chip.q)}/@${center.lat},${center.lng},14z`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="py-2.5 bg-teal-50 border border-teal-200 text-teal-800 text-center rounded-xl text-[11px] font-black uppercase tracking-wide"
+          >
+            {chip.label} ↗
+          </a>
+        ))}
+      </div>
+
+      {notice && (
+        <div className="bg-amber-50 border border-amber-200 text-amber-900 p-3.5 rounded-2xl text-xs font-bold">
+          {notice}
+        </div>
+      )}
+
+      <div className="space-y-3">
+        <h3 className="text-xs font-black text-slate-600 uppercase tracking-widest px-1">
+          Nearby Results ({stores.length})
+        </h3>
+        {loading && (
+          <div className="bg-white p-8 rounded-3xl text-center border border-slate-100">
+            <p className="text-sm font-bold text-slate-600 animate-pulse">Finding medical stores…</p>
+          </div>
+        )}
+        {!loading && stores.length === 0 && (
+          <div className="bg-white p-8 rounded-3xl text-center border border-slate-100">
+            <p className="text-sm font-bold text-slate-600">
+              No mapped pharmacies here yet. Try searching your area above, or use Google Maps.
+            </p>
+          </div>
+        )}
+        {stores.map((store) => (
+          <div key={store.id} className="bg-white p-4 rounded-3xl border border-slate-100 shadow-sm">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h4 className="font-black text-slate-900 text-sm leading-snug">{store.name}</h4>
+                <p className="text-xs text-slate-600 mt-1">{store.address}</p>
+                {store.openingHours && (
+                  <p className="text-[11px] font-bold text-slate-600 mt-1">🕐 {store.openingHours}</p>
+                )}
+              </div>
+              <span className="shrink-0 text-[10px] font-black bg-slate-100 text-slate-700 px-2.5 py-1 rounded-lg">
+                {store.distanceMeters < 1000
+                  ? `${store.distanceMeters} m`
+                  : `${(store.distanceMeters / 1000).toFixed(1)} km`}
+              </span>
+            </div>
+            <div className="flex items-center gap-2 mt-4">
+              <a
+                href={`https://www.google.com/maps/dir/?api=1&destination=${store.lat},${store.lng}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex-1 py-2.5 bg-teal-600 text-white text-center rounded-xl text-xs font-black uppercase tracking-wider"
+              >
+                Directions
+              </a>
+              {store.phone && (
+                <a
+                  href={`tel:${store.phone}`}
+                  className="px-3.5 py-2.5 bg-slate-100 text-slate-800 rounded-xl text-xs font-black"
+                >
+                  Call
+                </a>
+              )}
+            </div>
+          </div>
+        ))}
+        <p className="text-[10px] font-bold text-slate-500 px-1">
+          Store data © OpenStreetMap contributors. Always call ahead to confirm a medicine is in stock.
+        </p>
+      </div>
+    </div>
+  );
+};
+
 const MedicalStoreLocator: React.FC<MedicalStoreLocatorProps> = ({
   onBack,
   initialMedicineName,
@@ -826,16 +1091,10 @@ const MedicalStoreLocator: React.FC<MedicalStoreLocatorProps> = ({
       <div className="p-4 max-w-lg mx-auto">
         {loadingKey ? (
           <div className="bg-white p-10 rounded-3xl text-center shadow-sm border border-slate-100">
-            <p className="text-sm font-bold text-slate-500 animate-pulse">Loading Google Maps...</p>
+            <p className="text-sm font-bold text-slate-600 animate-pulse">Loading nearby stores...</p>
           </div>
         ) : keyError || !apiKey ? (
-          <div className="bg-white p-8 rounded-3xl text-center shadow-sm border border-amber-100 space-y-2">
-            <div className="text-3xl">🗺️</div>
-            <h3 className="font-black text-slate-900">Google Maps Not Configured</h3>
-            <p className="text-xs text-slate-500">
-              {keyError || 'Please set VITE_GOOGLE_MAPS_API_KEY or GOOGLE_MAPS_API_KEY to enable live nearby medical stores.'}
-            </p>
-          </div>
+          <KeylessStoreFinder initialMedicineName={initialMedicineName} />
         ) : (
           <APIProvider apiKey={apiKey} libraries={['places', 'routes', 'marker', 'core']}>
             <LocatorInner initialMedicineName={initialMedicineName} />

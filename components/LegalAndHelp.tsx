@@ -1,7 +1,7 @@
 
 import React, { useState } from 'react';
 
-type Tab = 'FAQ' | 'PRIVACY' | 'TERMS';
+type Tab = 'FAQ' | 'ABOUT' | 'PRIVACY' | 'TERMS';
 
 const LegalAndHelp: React.FC = () => {
   const [activeTab, setActiveTab] = useState<Tab>('FAQ');
@@ -39,13 +39,13 @@ const LegalAndHelp: React.FC = () => {
 
       {/* Tabs */}
       <div className="flex space-x-2 mb-6 border-b border-gray-200">
-          {(['FAQ', 'PRIVACY', 'TERMS'] as Tab[]).map(tab => (
+          {(['FAQ', 'ABOUT', 'PRIVACY', 'TERMS'] as Tab[]).map(tab => (
               <button
                 key={tab}
                 onClick={() => setActiveTab(tab)}
-                className={`pb-2 px-2 text-sm font-bold transition-colors ${activeTab === tab ? 'text-teal-600 border-b-2 border-teal-600' : 'text-gray-400'}`}
+                className={`pb-2 px-2 text-sm font-bold transition-colors ${activeTab === tab ? 'text-teal-700 border-b-2 border-teal-600' : 'text-gray-600'}`}
               >
-                  {tab === 'PRIVACY' ? 'Privacy' : tab === 'TERMS' ? 'Terms' : 'FAQ'}
+                  {tab === 'PRIVACY' ? 'Privacy' : tab === 'TERMS' ? 'Terms' : tab === 'ABOUT' ? 'About & Contact' : 'FAQ'}
               </button>
           ))}
       </div>
@@ -69,22 +69,36 @@ const LegalAndHelp: React.FC = () => {
               </div>
           )}
 
+          {activeTab === 'ABOUT' && (
+              <div className="text-sm text-gray-700 space-y-3 leading-relaxed">
+                  <h4 className="font-bold text-gray-900">About MediIQ</h4>
+                  <p>MediIQ is an AI health companion that helps you understand medicines, set intake reminders for your family, check expiry dates, and find nearby medical stores.</p>
+                  <p><strong>Important:</strong> MediIQ provides health information only. It is not a doctor, pharmacist, or a substitute for professional medical advice, diagnosis, or treatment. Always confirm medicine decisions with a qualified healthcare professional, and call your local emergency number in an emergency.</p>
+                  <h4 className="font-bold text-gray-900 pt-2">Contact</h4>
+                  <p>Questions, corrections, or feedback? Use the feedback form below on this page — that is the fastest way to reach the MediIQ team.</p>
+              </div>
+          )}
+
           {activeTab === 'PRIVACY' && (
-              <div className="text-xs text-gray-600 space-y-3 leading-relaxed">
+              <div className="text-sm text-gray-700 space-y-3 leading-relaxed">
                   <h4 className="font-bold text-gray-900">Privacy Policy</h4>
-                  <p><strong>1. Data Collection:</strong> We collect images you upload solely for the purpose of analyzing medicine data. We do not store these images permanently on our servers.</p>
-                  <p><strong>2. Local Storage:</strong> Your reminders and profile settings are stored locally on your device.</p>
-                  <p><strong>3. Third Party:</strong> We use Google Gemini API for analysis. Data sent to the API is subject to Google's privacy terms.</p>
-                  <p className="font-bold text-teal-600">🛡️ Your health data is private.</p>
+                  <p><strong>1. Images you scan:</strong> Medicine and skin photos you upload are sent for AI analysis (Google Gemini) so MediIQ can identify the medicine. They are not sold or used for advertising.</p>
+                  <p><strong>2. Guest mode:</strong> If you continue as a guest, reminders, cabinet items, family profiles and chat history are stored only in your browser's local storage on this device.</p>
+                  <p><strong>3. Signed-in mode:</strong> If you sign in with Google, your reminders, scan history, cabinet and chat are stored in your account (Firebase/Firestore) so they sync across devices. Deleting items in the app deletes them from your account.</p>
+                  <p><strong>4. Location:</strong> Nearby-store search uses your device location only when you allow it, to find pharmacies near you. MediIQ does not track your location in the background.</p>
+                  <p><strong>5. Third parties:</strong> AI analysis uses Google Gemini; maps and store data may come from Google Maps or OpenStreetMap. Data sent to those services is subject to their privacy terms.</p>
+                  <p className="font-bold text-teal-700">🛡️ Your health data is private. Never share one-time codes or passwords with anyone claiming to be from MediIQ.</p>
               </div>
           )}
 
           {activeTab === 'TERMS' && (
-              <div className="text-xs text-gray-600 space-y-3 leading-relaxed">
+              <div className="text-sm text-gray-700 space-y-3 leading-relaxed">
                   <h4 className="font-bold text-gray-900">Terms of Service</h4>
-                  <p><strong>1. Disclaimer:</strong> MediIQ AI provides information for educational purposes only. It is not a substitute for professional medical advice, diagnosis, or treatment.</p>
-                  <p><strong>2. Accuracy:</strong> While we strive for accuracy, medicine packaging varies. The developers are not liable for any errors or misuse of medication.</p>
-                  <p><strong>3. Emergency:</strong> In case of a medical emergency, call your local emergency number immediately.</p>
+                  <p><strong>1. Information only:</strong> MediIQ provides health information for educational purposes only. It is not a substitute for professional medical advice, diagnosis, or treatment, and using it does not create a doctor–patient relationship.</p>
+                  <p><strong>2. AI can be wrong:</strong> Medicine packaging varies and AI analysis can make mistakes. Always read the label yourself and confirm dosage, interactions and expiry with a pharmacist or doctor before taking any medicine.</p>
+                  <p><strong>3. Emergency:</strong> In a medical emergency, call your local emergency number or go to the nearest hospital immediately. Do not wait for an AI answer.</p>
+                  <p><strong>4. Premium:</strong> Expert Insights is a one-time ₹99 unlock. Keep your payment transaction ID to restore it on a new device.</p>
+                  <p><strong>5. Fair use:</strong> Do not misuse MediIQ to harm others or to obtain medicines unlawfully. Features may change as the app improves.</p>
               </div>
           )}
       </div>
@@ -92,11 +106,13 @@ const LegalAndHelp: React.FC = () => {
       {/* Feedback Section */}
       <div className="mt-12 text-center">
         <h3 className="text-lg font-bold text-gray-800 mb-4">Help us improve MediIQ AI</h3>
-        <div className="w-full max-w-lg mx-auto bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-            <iframe 
+        <div className="w-full max-w-lg mx-auto bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
+            <iframe
+              title="MediIQ feedback form"
               src="https://docs.google.com/forms/d/e/1FAIpQLSd7pyqVAUUfo1P-f4fPAE9ySkAzDUXqCyFrznJnYVp04wUAgQ/viewform?embedded=true" 
               width="100%" 
-              height="850" 
+              height="760"
+              className="block w-full"
               frameBorder="0" 
               marginHeight={0}
               marginWidth={0}
@@ -107,7 +123,7 @@ const LegalAndHelp: React.FC = () => {
       </div>
 
       <div className="mt-8 text-center">
-          <p className="text-[10px] text-gray-400">
+          <p className="text-[11px] font-semibold text-gray-600">
               MediIQ AI v1.0.1 <br/>
               Made with ❤️ for safety.
           </p>

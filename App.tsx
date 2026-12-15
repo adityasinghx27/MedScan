@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Scanner from './components/Scanner.tsx';
 import MedicineResult from './components/MedicineResult.tsx';
 import Reminders from './components/Reminders.tsx';
@@ -82,7 +82,22 @@ const App: React.FC = () => {
   const [isPremium, setIsPremium] = useState<boolean>(false);
 
   // -- UI State --
-  const [currentView, setCurrentView] = useState<AppView>(AppView.HOME);
+  const [currentView, setCurrentView] = useState<AppView>(() => {
+    const hash = window.location.hash.replace('#', '').toUpperCase();
+    return (Object.values(AppView) as string[]).includes(hash)
+      ? (hash as AppView)
+      : AppView.HOME;
+  });
+  const mainRef = useRef<HTMLElement>(null);
+
+  // Deep-link the current section (e.g. medilq.xyz/#stores) and always
+  // start a newly opened section from the top.
+  useEffect(() => {
+    const slug = currentView === AppView.PHARMACIES ? 'stores' : currentView.toLowerCase();
+    window.history.replaceState(null, '', `#${slug}`);
+    mainRef.current?.scrollTo({ top: 0 });
+    window.scrollTo({ top: 0 });
+  }, [currentView]);
   const [scannedData, setScannedData] = useState<MedicineData | null>(null);
   const [patientProfile, setPatientProfile] = useState<PatientProfile | undefined>(undefined);
   const [selectedPharmacyMedicine, setSelectedPharmacyMedicine] = useState<string | null>(null);
@@ -596,13 +611,14 @@ const App: React.FC = () => {
                   </h1>
                   <div className="w-2.5 h-2.5 bg-rose-500 rounded-full animate-heartbeat shadow-[0_0_12px_rgba(244,63,94,0.6)]"></div>
                 </div>
-                <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-slate-400 ml-0.5 mt-1.5 opacity-60">
+                <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-slate-600 ml-0.5 mt-1.5">
                   AI Health Companion
                 </p>
               </div>
               <button
                 onClick={() => setCurrentView(AppView.INFO)}
-                className="w-11 h-11 bg-white flex items-center justify-center rounded-2xl shadow-xl shadow-slate-200/50 border border-slate-50 text-slate-400 hover:text-teal-600 transition-all active:scale-90"
+                aria-label="Help, privacy and terms"
+                className="w-11 h-11 bg-white flex items-center justify-center rounded-2xl shadow-xl shadow-slate-200/50 border border-slate-50 text-slate-600 hover:text-teal-700 transition-all active:scale-90"
               >
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path
@@ -673,7 +689,7 @@ const App: React.FC = () => {
                     <div className="text-left">
                       <h3 className="font-black text-base leading-tight">Nearby Medical Stores</h3>
                       <p className="text-[10px] text-teal-100 font-black uppercase tracking-widest mt-0.5">
-                        Open Now • Live Google Map & Routes
+                        Nearby stores • Map & directions
                       </p>
                     </div>
                   </div>
@@ -695,7 +711,7 @@ const App: React.FC = () => {
                   </div>
                   <div className="text-left">
                     <h3 className="font-bold text-sm leading-tight">Search & Compare</h3>
-                    <p className="text-[8px] text-blue-200 font-black uppercase tracking-widest mt-0.5">
+                    <p className="text-[10px] text-blue-100 font-black uppercase tracking-widest mt-0.5">
                       Google Search Grounded
                     </p>
                   </div>
@@ -709,7 +725,7 @@ const App: React.FC = () => {
                     🗄️
                   </div>
                   <h3 className="font-bold text-sm leading-tight">Virtual Cabinet</h3>
-                  <p className="text-[8px] text-slate-400 font-black uppercase tracking-widest mt-1">
+                  <p className="text-[10px] text-slate-600 font-black uppercase tracking-widest mt-1">
                     Check Expiry
                   </p>
                 </button>
@@ -723,7 +739,7 @@ const App: React.FC = () => {
                     ❤️
                   </div>
                   <h3 className="font-bold text-sm leading-tight">Life Saver</h3>
-                  <p className="text-[8px] text-slate-400 font-black uppercase tracking-widest mt-1">
+                  <p className="text-[10px] text-slate-300 font-black uppercase tracking-widest mt-1">
                     QR Wallpaper
                   </p>
                 </button>
@@ -754,22 +770,22 @@ const App: React.FC = () => {
               </div>
 
               {!isPremium && !isOffline && (
-                <div
+                <button
                   onClick={() => setShowPremiumModal(true)}
-                  className="mt-6 bg-slate-900 text-white p-7 rounded-[3rem] shadow-2xl shadow-slate-900/20 flex justify-between items-center cursor-pointer transform transition-all hover:translate-y-[-2px] active:scale-95 group relative overflow-hidden border border-slate-800"
+                  className="w-full text-left mt-6 bg-slate-900 text-white p-7 rounded-[3rem] shadow-2xl shadow-slate-900/20 flex justify-between items-center cursor-pointer transform transition-all hover:translate-y-[-2px] active:scale-95 group relative overflow-hidden border border-slate-800"
                 >
                   <div className="relative z-10 text-left">
                     <h3 className="font-extrabold text-xl flex items-center tracking-tight">
                       Expert Insights <span className="ml-2">💎</span>
                     </h3>
-                    <p className="text-[10px] text-slate-500 mt-1 font-black uppercase tracking-widest opacity-80">
+                    <p className="text-[11px] text-slate-300 mt-1 font-black uppercase tracking-widest">
                       Unlock Detailed Safety Reports
                     </p>
                   </div>
                   <div className="relative z-10 bg-white text-slate-900 px-6 py-3 rounded-2xl font-black text-xs shadow-xl tracking-widest uppercase">
                     ₹99
                   </div>
-                </div>
+                </button>
               )}
             </div>
           </div>
@@ -874,7 +890,26 @@ const App: React.FC = () => {
   };
 
   return (
-    <div className="max-w-md mx-auto min-h-screen relative shadow-2xl overflow-hidden font-sans text-slate-800 bg-slate-50">
+    <>
+      {/* Desktop side panels (hidden on mobile) */}
+      <aside className="hidden lg:flex fixed inset-y-0 left-0 w-[calc(50%-14rem)] flex-col justify-center px-14 text-white pointer-events-none z-0" aria-hidden="true">
+        <p className="text-5xl font-extrabold tracking-tighter">MediIQ</p>
+        <p className="mt-3 text-teal-100/90 font-semibold max-w-xs leading-relaxed">
+          Your AI health companion — scan medicines, set reminders, find nearby medical stores.
+        </p>
+        <ul className="mt-8 space-y-3 text-sm font-bold text-teal-50/90">
+          <li>💊 Medicine scanning & safety checks</li>
+          <li>⏰ Reminders for you and your family</li>
+          <li>🏥 Nearby medical stores with directions</li>
+        </ul>
+      </aside>
+      <aside className="hidden lg:flex fixed inset-y-0 right-0 w-[calc(50%-14rem)] flex-col justify-center px-14 text-white pointer-events-none z-0" aria-hidden="true">
+        <p className="text-sm font-bold text-teal-100/90 max-w-xs leading-relaxed">
+          MediIQ gives health information only. It is not a substitute for professional medical
+          advice, diagnosis or treatment. In an emergency, call your local emergency number.
+        </p>
+      </aside>
+    <div className="max-w-md mx-auto min-h-screen relative shadow-2xl overflow-hidden font-sans text-slate-800 bg-slate-50 md:my-6 md:min-h-[calc(100dvh-3rem)] md:rounded-[2.5rem] md:border md:border-white/40">
       {mapsQuotaExceeded && (
         <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
           <span>
@@ -895,13 +930,13 @@ const App: React.FC = () => {
       {toastMessage && (
         <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[150] max-w-sm bg-slate-900 text-white px-5 py-3 rounded-2xl shadow-xl text-xs font-bold flex items-center space-x-3">
           <span>{toastMessage}</span>
-          <button onClick={() => setToastMessage(null)} className="text-slate-400 font-black">
+          <button onClick={() => setToastMessage(null)} aria-label="Dismiss message" className="text-slate-300 font-black px-1">
             ✕
           </button>
         </div>
       )}
 
-      <main className="min-h-screen relative z-10 overflow-y-auto hide-scrollbar bg-slate-50">
+      <main ref={mainRef} className="min-h-screen relative z-10 overflow-y-auto hide-scrollbar bg-slate-50">
         {renderContent()}
       </main>
 
@@ -937,7 +972,7 @@ const App: React.FC = () => {
               {
                 view: AppView.HOME,
                 icon: 'M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z M15 13a3 3 0 11-6 0 3 3 0 016 0z',
-                label: 'Scan',
+                label: 'Home',
               },
               {
                 view: AppView.PHARMACIES,
@@ -975,8 +1010,10 @@ const App: React.FC = () => {
                 <button
                   key={item.label}
                   onClick={() => setCurrentView(item.view)}
-                  className={`flex flex-col items-center justify-center w-13 py-1 rounded-xl transition-all duration-300 ${
-                    isActive ? 'text-slate-900' : 'text-slate-400 hover:text-slate-600'
+                  aria-label={item.label}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={`flex flex-1 flex-col items-center justify-center py-1 rounded-xl transition-all duration-300 ${
+                    isActive ? 'text-slate-900' : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
                   <div
@@ -993,7 +1030,7 @@ const App: React.FC = () => {
                       <path strokeLinecap="round" strokeLinejoin="round" d={item.icon} />
                     </svg>
                   </div>
-                  {!isActive && <span className="text-[9px] font-bold tracking-wide">{item.label}</span>}
+                  <span className={`text-[10px] tracking-wide ${isActive ? 'font-black' : 'font-bold'}`}>{item.label}</span>
                 </button>
               );
             })}
@@ -1001,6 +1038,7 @@ const App: React.FC = () => {
         </div>
       )}
     </div>
+    </>
   );
 };
 

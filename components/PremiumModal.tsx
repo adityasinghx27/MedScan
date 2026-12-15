@@ -58,8 +58,8 @@ const PremiumModal: React.FC<PremiumModalProps> = ({ isOpen, onClose, onUpgrade 
   
   return (
     <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center bg-slate-900/90 backdrop-blur-md p-0 sm:p-4 animate-fade-in">
-      <div className="bg-[#0f172a] sm:rounded-[2.5rem] rounded-t-[2.5rem] w-full max-w-sm overflow-hidden relative shadow-2xl border border-slate-800">
-        <button onClick={onClose} className="absolute top-5 right-5 z-20 text-slate-500 hover:text-white bg-white/10 p-2 rounded-full transition-colors">
+      <div className="bg-[#0f172a] sm:rounded-[2.5rem] rounded-t-[2.5rem] w-full max-w-sm max-h-[92dvh] overflow-y-auto relative shadow-2xl border border-slate-800">
+        <button onClick={onClose} aria-label="Close premium" className="absolute top-5 right-5 z-20 text-slate-300 hover:text-white bg-white/10 p-2 rounded-full transition-colors">
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
         </button>
 
@@ -67,7 +67,7 @@ const PremiumModal: React.FC<PremiumModalProps> = ({ isOpen, onClose, onUpgrade 
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full h-48 bg-gradient-to-b from-indigo-500/20 to-transparent pointer-events-none"></div>
         <div className="absolute top-0 right-0 w-32 h-32 bg-yellow-500/10 blur-[60px]"></div>
 
-        <div className="p-8 pb-10 relative z-10 text-center">
+        <div className="p-8 pb-12 relative z-10 text-center">
             {alreadyPremium ? (
                  <div className="space-y-6 py-10">
                      <div className="w-24 h-24 bg-gradient-to-br from-teal-400 to-emerald-600 rounded-full mx-auto flex items-center justify-center shadow-lg shadow-emerald-500/30 mb-6 animate-pulse-soft">
@@ -109,7 +109,7 @@ const PremiumModal: React.FC<PremiumModalProps> = ({ isOpen, onClose, onUpgrade 
                                 <span className="text-sm font-bold text-slate-500 mb-1.5 uppercase tracking-wider">/ Lifetime</span>
                             </div>
                             <button onClick={() => setStep('PAYMENT')} className="w-full bg-gradient-to-r from-yellow-400 to-orange-500 text-slate-900 font-bold py-4 rounded-2xl shadow-lg shadow-orange-500/20 hover:scale-[1.02] active:scale-95 transition-all text-lg">Unlock Forever</button>
-                            <button onClick={() => setStep('RESTORE')} className="text-xs text-slate-500 hover:text-white underline font-medium">Restore Purchase</button>
+                            <button onClick={() => setStep('RESTORE')} className="block w-full py-2.5 text-sm text-slate-200 hover:text-white underline font-bold">Restore Purchase</button>
                         </div>
                     </div>
                 )}

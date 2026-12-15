@@ -6,7 +6,7 @@
 
 body {
   font-family: "Plus Jakarta Sans", sans-serif;
-  background-color: #fcfdfe;
+  background-color: #eef6f5;
   color: #1e293b;
   margin: 0;
   -webkit-tap-highlight-color: transparent;
@@ -16,9 +16,26 @@ body {
 .hide-scrollbar::-webkit-scrollbar {
   display: none;
 }
-.hide-scrollbar {
+.hide-scrollbar, .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
+button:focus-visible, a:focus-visible, input:focus-visible {
+  outline: 3px solid rgba(13, 148, 136, 0.55);
+  outline-offset: 2px;
+}
+
+/* Desktop presentation: branded backdrop around the app column */
+@media (min-width: 768px) {
+  body {
+    background:
+      radial-gradient(900px 500px at 15% 10%, rgba(45, 212, 191, 0.35), transparent 60%),
+      radial-gradient(900px 600px at 85% 90%, rgba(99, 102, 241, 0.30), transparent 60%),
+      linear-gradient(135deg, #04211d 0%, #0b3b36 45%, #12233f 100%);
+    background-attachment: fixed;
+  }
 }
 
 .pb-safe {
