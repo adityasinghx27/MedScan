@@ -70,13 +70,34 @@ const DERMA_SCHEMA_STR = `
 }
 `;
 
-const getGeminiClient = () => {
-  const apiKey = process.env.GEMINI_API_KEY || process.env.API_KEY;
-  if (!apiKey) {
+// Candidate env var names for the Gemini key, in priority order. Values are
+// trimmed and unquoted because keys pasted into hosting dashboards often pick
+// up stray whitespace or quotes, which Google then rejects as invalid.
+const getGeminiApiKeys = (): string[] => {
+  const names = [
+    "GEMINI_API_KEY",
+    "API_KEY",
+    "GOOGLE_GENERATIVE_AI_API_KEY",
+    "GOOGLE_API_KEY",
+    "CLIENT_KEY",
+  ];
+  const keys: string[] = [];
+  for (const name of names) {
+    const raw = process.env[name];
+    if (!raw) continue;
+    const cleaned = raw.trim().replace(/^["']|["']$/g, "").trim();
+    if (cleaned && !keys.includes(cleaned)) keys.push(cleaned);
+  }
+  return keys;
+};
+
+const getGeminiClient = (apiKey?: string) => {
+  const key = apiKey || getGeminiApiKeys()[0];
+  if (!key) {
     throw new Error("API Key is missing. Please check Settings > Secrets.");
   }
   return new GoogleGenAI({
-    apiKey,
+    apiKey: key,
     httpOptions: {
       headers: {
         "User-Agent": "aistudio-build",
@@ -84,6 +105,11 @@ const getGeminiClient = () => {
     },
   });
 };
+
+const isInvalidKeyError = (errMsg: string): boolean =>
+  errMsg.includes("API_KEY_INVALID") ||
+  errMsg.includes("API key not valid") ||
+  errMsg.includes("PERMISSION_DENIED");
 
 const cleanJsonString = (str: string): string => {
   if (!str) return "{}";
@@ -279,11 +305,15 @@ const generateContentWithFallback = async (
   contents: unknown,
   expectJson = false
 ): Promise<string> => {
-  const ai = getGeminiClient();
   const models = ["gemini-4-hydrogen", "gemini-3.1-flash-lite"];
   let lastError: unknown = null;
 
-  for (const modelName of models) {
+  // Try each configured key: if the primary key is invalid (e.g. a stale or
+  // placeholder value in hosting env), a valid key under another name can
+  // still serve the request instead of failing every AI feature.
+  for (const apiKey of getGeminiApiKeys()) {
+   const ai = getGeminiClient(apiKey);
+   for (const modelName of models) {
     try {
       const response = await ai.models.generateContent({
         model: modelName,
@@ -303,17 +333,16 @@ const generateContentWithFallback = async (
       const errMsg = (error as { message?: string })?.message || "";
       console.warn(`MediIQ Server: Model ${modelName} failed:`, errMsg);
       lastError = error;
-      if (
-        errMsg.includes("API key") ||
-        errMsg.includes("API_KEY_INVALID") ||
-        errMsg.includes("PERMISSION_DENIED") ||
-        errMsg.includes("403")
-      ) {
-        throw error;
+      if (isInvalidKeyError(errMsg)) {
+        break; // this key is bad; try the next configured key, if any
       }
     }
+   }
   }
 
+  if (!lastError) {
+    throw new Error("API Key is missing. Please check Settings > Secrets.");
+  }
   throw lastError;
 };
 
@@ -671,25 +700,41 @@ export function createApp() {
         config.tools = [{ googleSearch: {} }];
       }
 
-      const chat = ai.chats.create({
-        model: modelName,
-        history: priorTurns,
-        config: config as any,
-      });
+      try {
+        const chat = ai.chats.create({
+          model: modelName,
+          history: priorTurns,
+          config: config as any,
+        });
 
-      const response = await chat.sendMessage({
-        message: latestTurn.parts[0].text,
-      });
+        const response = await chat.sendMessage({
+          message: latestTurn.parts[0].text,
+        });
 
-      const text = response.text;
-      if (!text) {
-        throw new Error("Empty response from AI");
+        const text = response.text;
+        if (!text) {
+          throw new Error("Empty response from AI");
+        }
+
+        res.json({
+          text,
+          groundingLinks: extractGroundingLinks(response),
+        });
+        return;
+      } catch (chatErr) {
+        // Fall back to the multi-key generate path (e.g. primary key invalid
+        // but another configured key works) before giving up.
+        console.warn("Doctor chat primary path failed, falling back:", chatErr);
+        const transcript = validTurns
+          .map((t) => `${t.role === "user" ? "User" : "Doctor"}: ${t.parts[0].text}`)
+          .join("\n");
+        const fallbackText = await generateContentWithFallback(
+          { parts: [{ text: `${systemInstruction}\n\n${transcript}` }] },
+          false
+        );
+        res.json({ text: fallbackText, groundingLinks: [] });
+        return;
       }
-
-      res.json({
-        text,
-        groundingLinks: extractGroundingLinks(response),
-      });
     } catch (error) {
       console.error("Doctor AI Error:", error);
       const { status, message } = getFriendlyErrorInfo(error);
