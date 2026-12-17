@@ -99,6 +99,9 @@ const getGeminiClient = (apiKey?: string) => {
   return new GoogleGenAI({
     apiKey: key,
     httpOptions: {
+      // Hard cap per HTTP call so a slow model can never eat the whole
+      // serverless time budget (60s on Vercel) in a single attempt.
+      timeout: 25000,
       headers: {
         "User-Agent": "aistudio-build",
       },
@@ -110,6 +113,38 @@ const isInvalidKeyError = (errMsg: string): boolean =>
   errMsg.includes("API_KEY_INVALID") ||
   errMsg.includes("API key not valid") ||
   errMsg.includes("PERMISSION_DENIED");
+
+// Fast model first: the heavy model regularly returns 503 (high demand) or
+// takes so long that fallback chains hit Vercel's 60s function limit.
+const FAST_MODEL = "gemini-3.1-flash-lite";
+const HEAVY_MODEL = "gemini-4-hydrogen";
+
+// Quota (429) and overload (503) errors are project/model-wide: retrying the
+// same request with another configured key just burns time, so callers stop
+// after trying the alternate model once.
+const isQuotaOrOverloadError = (errMsg: string): boolean =>
+  errMsg.includes("429") ||
+  errMsg.includes("RESOURCE_EXHAUSTED") ||
+  errMsg.includes("quota") ||
+  errMsg.includes("503") ||
+  errMsg.includes("UNAVAILABLE") ||
+  errMsg.includes("high demand");
+
+// Reject if a single AI attempt runs too long, whatever the SDK does.
+const withAttemptTimeout = async <T>(promise: Promise<T>, ms: number): Promise<T> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error(`503 AI attempt timed out after ${ms}ms`)),
+      ms
+    );
+  });
+  try {
+    return await Promise.race([promise, timeout]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+};
 
 const cleanJsonString = (str: string): string => {
   if (!str) return "{}";
@@ -305,24 +340,36 @@ const generateContentWithFallback = async (
   contents: unknown,
   expectJson = false
 ): Promise<string> => {
-  const models = ["gemini-4-hydrogen", "gemini-3.1-flash-lite"];
+  // Lite first for speed; heavy only as a single fallback attempt.
+  const models = [FAST_MODEL, HEAVY_MODEL];
   let lastError: unknown = null;
+  // Overall deadline: always answer (or fail friendly) well before the
+  // 60s serverless limit, even if every attempt is slow.
+  const deadline = Date.now() + 45000;
 
   // Try each configured key: if the primary key is invalid (e.g. a stale or
   // placeholder value in hosting env), a valid key under another name can
-  // still serve the request instead of failing every AI feature.
+  // still serve the request instead of failing every AI feature. Quota /
+  // overload errors are not retried across keys (same project limits).
   for (const apiKey of getGeminiApiKeys()) {
    const ai = getGeminiClient(apiKey);
    for (const modelName of models) {
+    const remaining = deadline - Date.now();
+    if (remaining < 5000) {
+      throw lastError || new Error("503 AI Server is busy. Please try again in 5 seconds.");
+    }
     try {
-      const response = await ai.models.generateContent({
-        model: modelName,
-        contents: contents as any,
-        config: {
-          safetySettings: SAFETY_SETTINGS,
-          ...(expectJson ? { responseMimeType: "application/json" } : {}),
-        },
-      });
+      const response = await withAttemptTimeout(
+        ai.models.generateContent({
+          model: modelName,
+          contents: contents as any,
+          config: {
+            safetySettings: SAFETY_SETTINGS,
+            ...(expectJson ? { responseMimeType: "application/json" } : {}),
+          },
+        }),
+        Math.min(25000, remaining)
+      );
 
       const text = response.text;
       if (!text) {
@@ -336,8 +383,14 @@ const generateContentWithFallback = async (
       if (isInvalidKeyError(errMsg)) {
         break; // this key is bad; try the next configured key, if any
       }
+      if (isQuotaOrOverloadError(errMsg) && modelName === HEAVY_MODEL) {
+        throw error; // both models limited; more keys will not help
+      }
     }
    }
+   // Only move to another key when this one was rejected as invalid.
+   const lastMsg = (lastError as { message?: string })?.message || "";
+   if (!isInvalidKeyError(lastMsg)) break;
   }
 
   if (!lastError) {
@@ -490,14 +543,17 @@ export function createApp() {
 
       const ai = getGeminiClient();
       try {
-        const response = await ai.models.generateContent({
-          model: "gemini-4-hydrogen",
-          contents: prompt,
-          config: {
-            safetySettings: SAFETY_SETTINGS,
-            tools: [{ googleSearch: {} }],
-          },
-        });
+        const response = await withAttemptTimeout(
+          ai.models.generateContent({
+            model: FAST_MODEL,
+            contents: prompt,
+            config: {
+              safetySettings: SAFETY_SETTINGS,
+              tools: [{ googleSearch: {} }],
+            },
+          }),
+          25000
+        );
         const text = response.text;
         if (text) {
           res.json({
@@ -508,6 +564,8 @@ export function createApp() {
         }
       } catch (searchErr) {
         console.warn("Search-grounded analyze-text failed, falling back:", searchErr);
+        // Search grounding has its own tight quota; a plain lite call below
+        // can still answer, so fall through instead of failing outright.
       }
 
       const fallbackText = await generateContentWithFallback(
@@ -640,8 +698,8 @@ export function createApp() {
           : latestTurn.parts[0].text;
 
         try {
-          const response = await ai.models.generateContent({
-            model: "gemini-4-hydrogen",
+          const response = await withAttemptTimeout(ai.models.generateContent({
+            model: FAST_MODEL,
             contents: mapsPrompt,
             config: {
               systemInstruction,
@@ -660,7 +718,7 @@ export function createApp() {
                   }
                 : {}),
             },
-          });
+          }), 25000);
 
           const text = response.text || "I found nearby health locations for you. Check the map links below.";
           res.json({
@@ -686,8 +744,8 @@ export function createApp() {
         }
       }
 
-      const modelName =
-        selectedMode === "fast" ? "gemini-3.1-flash-lite" : "gemini-4-hydrogen";
+      // Lite by default for speed; heavy model only for explicit deep mode.
+      const modelName = selectedMode === "deep" ? HEAVY_MODEL : FAST_MODEL;
 
       const config: Record<string, unknown> = {
         systemInstruction,
@@ -707,9 +765,12 @@ export function createApp() {
           config: config as any,
         });
 
-        const response = await chat.sendMessage({
-          message: latestTurn.parts[0].text,
-        });
+        const response = await withAttemptTimeout(
+          chat.sendMessage({
+            message: latestTurn.parts[0].text,
+          }),
+          30000
+        );
 
         const text = response.text;
         if (!text) {
@@ -762,8 +823,8 @@ export function createApp() {
       const sysInst = `You are MediIQ Store & Care Finder, helping users locate nearby medical stores, pharmacies, 24/7 chemist shops, or clinics using Google Maps.${medContext} Give concise, helpful recommendations in Markdown and highlight open hours or specialties if available.`;
 
       try {
-        const response = await ai.models.generateContent({
-          model: "gemini-4-hydrogen",
+        const response = await withAttemptTimeout(ai.models.generateContent({
+          model: FAST_MODEL,
           contents: query.trim(),
           config: {
             systemInstruction: sysInst,
@@ -782,7 +843,7 @@ export function createApp() {
                 }
               : {}),
           },
-        });
+        }), 25000);
 
         const text = response.text || "Here are nearby pharmacy details based on Google Maps.";
         res.json({
