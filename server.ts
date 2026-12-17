@@ -1,5 +1,5 @@
 import http from "http";
-import express, { type Request, type Response } from "express";
+import express, { type NextFunction, type Request, type Response } from "express";
 import path from "path";
 import { WebSocketServer, type WebSocket } from "ws";
 import {
@@ -309,10 +309,10 @@ const getFriendlyErrorInfo = (error: unknown): { status: number; message: string
   const msg = (errObj?.message || String(error) || "").toLowerCase();
 
   if (msg.includes("api key is missing")) {
-    return { status: 500, message: "API Key is missing. Please configure GEMINI_API_KEY in Settings > Secrets." };
+    return { status: 503, message: "AI service is not configured yet. Please try again later." };
   }
   if (msg.includes("api_key_invalid") || msg.includes("api key") || msg.includes("key not valid") || msg.includes("permission_denied") || msg.includes("403")) {
-    return { status: 403, message: "Invalid or unauthorized API Key. Please check your key in Settings > Secrets." };
+    return { status: 503, message: "AI service is unavailable right now. Please try again later." };
   }
   if (msg.includes("429") || msg.includes("resource_exhausted") || msg.includes("quota")) {
     return { status: 429, message: "Daily Scan Limit Reached (Quota). Try again later." };
@@ -330,9 +330,11 @@ const getFriendlyErrorInfo = (error: unknown): { status: number; message: string
     return { status: 422, message: "The AI could not identify this image. Please ensure it's a medicine box or strip." };
   }
 
+  // Never echo upstream error text to clients: it can leak configuration
+  // details. Full errors stay in server logs only.
   return {
     status: 500,
-    message: "Request failed (" + msg.substring(0, 60) + "). Please try again.",
+    message: "Request failed. Please try again.",
   };
 };
 
@@ -399,9 +401,144 @@ const generateContentWithFallback = async (
   throw lastError;
 };
 
+// --- Security hardening -------------------------------------------------
+// The AI endpoints are public and spend the owner's Gemini quota, so they
+// get per-IP rate limits, same-origin checks for browsers, strict input
+// caps, and security headers. In-memory limits are best-effort on
+// serverless (per instance), but still stop casual abuse and runaway loops.
+
+const RATE_LIMIT_WINDOW_MS = 60_000;
+const rateLimitBuckets = new Map<string, { count: number; resetAt: number }>();
+
+const clientIp = (req: Request): string => {
+  const forwarded = req.headers["x-forwarded-for"];
+  const first = Array.isArray(forwarded) ? forwarded[0] : forwarded;
+  return (first?.split(",")[0] || req.socket.remoteAddress || "unknown").trim();
+};
+
+const rateLimit = (bucket: string, maxPerMinute: number) =>
+  (req: Request, res: Response, next: NextFunction) => {
+    const now = Date.now();
+    if (rateLimitBuckets.size > 5000) {
+      for (const [key, value] of rateLimitBuckets) {
+        if (value.resetAt <= now) rateLimitBuckets.delete(key);
+      }
+    }
+    const key = `${bucket}:${clientIp(req)}`;
+    const entry = rateLimitBuckets.get(key);
+    if (!entry || entry.resetAt <= now) {
+      rateLimitBuckets.set(key, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
+      next();
+      return;
+    }
+    entry.count += 1;
+    if (entry.count > maxPerMinute) {
+      res.setHeader("Retry-After", String(Math.ceil((entry.resetAt - now) / 1000)));
+      res.status(429).json({ error: "Too many requests. Please wait a minute and try again." });
+      return;
+    }
+    next();
+  };
+
+// Browsers always send Origin on POST; reject cross-site browser calls so
+// other websites cannot spend this app's AI quota from visitors' browsers.
+// Non-browser clients (no Origin) are still bounded by the rate limit.
+const sameOriginOnly = (req: Request, res: Response, next: NextFunction) => {
+  const origin = req.headers.origin;
+  if (origin) {
+    try {
+      const originHost = new URL(origin).host;
+      if (originHost !== req.headers.host) {
+        res.status(403).json({ error: "Cross-site requests are not allowed." });
+        return;
+      }
+    } catch {
+      res.status(403).json({ error: "Cross-site requests are not allowed." });
+      return;
+    }
+  }
+  next();
+};
+
+const securityHeaders = (_req: Request, res: Response, next: NextFunction) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("Permissions-Policy", "camera=(self), microphone=(self), geolocation=(self)");
+  res.setHeader("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
+  next();
+};
+
+const isCappedString = (value: unknown, maxLength: number): value is string =>
+  typeof value === "string" && value.trim().length > 0 && value.length <= maxLength;
+
+const ALLOWED_IMAGE_MIME = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/heic",
+  "image/heif",
+]);
+// ~6 MB of image data per photo once base64-decoded.
+const MAX_IMAGE_BASE64_LENGTH = 8_000_000;
+
+const validateBase64Image = (value: unknown): { data: string; mimeType: string } | null => {
+  if (typeof value !== "string" || value.length === 0 || value.length > MAX_IMAGE_BASE64_LENGTH + 100) {
+    return null;
+  }
+  const mimeType = getMimeType(value);
+  if (!ALLOWED_IMAGE_MIME.has(mimeType)) return null;
+  const data = value.includes(",") ? value.split(",")[1] : value;
+  if (!data || data.length > MAX_IMAGE_BASE64_LENGTH) return null;
+  if (!/^[A-Za-z0-9+/=]+$/.test(data)) return null;
+  return { data, mimeType };
+};
+
+const sanitizeProfile = (profile: unknown) => {
+  const p = (profile || {}) as Record<string, unknown>;
+  return {
+    ageGroup: ["child", "adult", "senior"].includes(p.ageGroup as string) ? (p.ageGroup as string) : "adult",
+    gender: ["male", "female"].includes(p.gender as string) ? (p.gender as string) : "male",
+    language: ["english", "hindi", "hinglish"].includes(p.language as string) ? (p.language as string) : "english",
+    isPregnant: p.isPregnant === true,
+    isBreastfeeding: p.isBreastfeeding === true,
+  };
+};
+
+const sanitizeLocation = (location: unknown): { lat: number; lng: number } | null => {
+  const loc = location as { lat?: unknown; lng?: unknown } | null;
+  if (
+    loc &&
+    typeof loc.lat === "number" && loc.lat >= -90 && loc.lat <= 90 &&
+    typeof loc.lng === "number" && loc.lng >= -180 && loc.lng <= 180
+  ) {
+    return { lat: loc.lat, lng: loc.lng };
+  }
+  return null;
+};
+
 export function createApp() {
   const app = express();
-  app.use(express.json({ limit: "25mb" }));
+  app.disable("x-powered-by");
+  app.use(securityHeaders);
+  // 12 MB covers up to 3 phone photos as base64; anything bigger is abuse
+  // or a mistake, and serverless platforms reject very large bodies anyway.
+  app.use(express.json({ limit: "12mb" }));
+  app.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
+    const type = (err as { type?: string })?.type;
+    if (type === "entity.too.large") {
+      res.status(413).json({ error: "Request is too large. Please use smaller photos." });
+      return;
+    }
+    if (err instanceof SyntaxError) {
+      res.status(400).json({ error: "Invalid request format." });
+      return;
+    }
+    next(err);
+  });
+  app.use("/api", sameOriginOnly);
+  app.use("/api/gemini", rateLimit("ai", 20));
+  app.use("/api/config", rateLimit("config", 60));
 
   app.get("/api/config", (_req: Request, res: Response) => {
     res.json({
@@ -422,28 +559,31 @@ export function createApp() {
         };
       };
 
-      if (!Array.isArray(base64Images) || base64Images.length === 0) {
-        res.status(400).json({ error: "At least one medicine image is required." });
+      if (!Array.isArray(base64Images) || base64Images.length === 0 || base64Images.length > 3) {
+        res.status(400).json({ error: "Please send between 1 and 3 medicine images." });
         return;
       }
 
-      const imageParts = base64Images.map((img) => {
-        const cleanBase64 = img.includes(",") ? img.split(",")[1] : img;
-        const mimeType = getMimeType(img);
-        return {
-          inlineData: {
-            data: cleanBase64,
-            mimeType,
-          },
-        };
-      });
+      const validatedImages = base64Images.map(validateBase64Image);
+      if (validatedImages.some((img) => img === null)) {
+        res.status(400).json({ error: "Invalid image. Please send a clear JPG, PNG or WebP photo under 6 MB." });
+        return;
+      }
+      const safeProfile = sanitizeProfile(profile);
+
+      const imageParts = validatedImages.map((img) => ({
+        inlineData: {
+          data: img!.data,
+          mimeType: img!.mimeType,
+        },
+      }));
 
       const prompt = `
       You are MediIQ AI, an expert OCR and medicine analysis system.
-      Analyze the medicine in these images for a ${profile?.ageGroup || "adult"} (${profile?.gender || "male"}). 
-      Language: ${profile?.language || "english"}. 
-      Pregnancy: ${profile?.isPregnant ? "Yes" : "No"}. 
-      Breastfeeding: ${profile?.isBreastfeeding ? "Yes" : "No"}.
+      Analyze the medicine in these images for a ${safeProfile.ageGroup} (${safeProfile.gender}).
+      Language: ${safeProfile.language}.
+      Pregnancy: ${safeProfile.isPregnant ? "Yes" : "No"}.
+      Breastfeeding: ${safeProfile.isBreastfeeding ? "Yes" : "No"}.
       
       CRITICAL RULE: Return ONLY a valid JSON object matching this structure:
       ${MEDICINE_SCHEMA_STR}
@@ -468,13 +608,14 @@ export function createApp() {
   app.post("/api/gemini/analyze-skin", async (req: Request, res: Response) => {
     try {
       const { base64Image } = req.body as { base64Image?: string };
-      if (!base64Image) {
-        res.status(400).json({ error: "Image is required for skin analysis." });
+      const validatedImage = validateBase64Image(base64Image);
+      if (!validatedImage) {
+        res.status(400).json({ error: "Invalid image. Please send a clear JPG, PNG or WebP photo under 6 MB." });
         return;
       }
 
-      const cleanBase64 = base64Image.includes(",") ? base64Image.split(",")[1] : base64Image;
-      const mimeType = getMimeType(base64Image);
+      const cleanBase64 = validatedImage.data;
+      const mimeType = validatedImage.mimeType;
 
       const prompt = `
       Analyze this skin condition. Identify possible issues.
@@ -514,20 +655,21 @@ export function createApp() {
         };
       };
 
-      if (!query) {
-        res.status(400).json({ error: "Query is required." });
+      if (!isCappedString(query, 500)) {
+        res.status(400).json({ error: "Please enter a medicine name or short question (max 500 characters)." });
         return;
       }
+      const safeProfile = sanitizeProfile(profile);
 
       const prompt = `
       User Query: "${query}"
       
       Profile Context:
-      - Age: ${profile?.ageGroup || "adult"}
-      - Gender: ${profile?.gender || "male"}
-      - Language: ${profile?.language || "english"}
-      - Pregnant: ${Boolean(profile?.isPregnant)}
-      - Breastfeeding: ${Boolean(profile?.isBreastfeeding)}
+      - Age: ${safeProfile.ageGroup}
+      - Gender: ${safeProfile.gender}
+      - Language: ${safeProfile.language}
+      - Pregnant: ${safeProfile.isPregnant}
+      - Breastfeeding: ${safeProfile.isBreastfeeding}
 
       Task:
       1. If the query mentions TWO medicines, compare them (Differences, Uses, Side Effects, Interactions).
@@ -588,13 +730,17 @@ export function createApp() {
         profile?: { ageGroup?: string };
       };
 
-      if (!medicineName) {
-        res.status(400).json({ error: "Medicine name is required." });
+      if (!isCappedString(medicineName, 160)) {
+        res.status(400).json({ error: "Medicine name is required (max 160 characters)." });
         return;
       }
+      const safeUses = Array.isArray(uses)
+        ? uses.filter((u) => isCappedString(u, 100)).slice(0, 10)
+        : [];
+      const safeProfile = sanitizeProfile(profile);
 
-      const prompt = `Create a 7-Day Diet Plan for a patient taking ${medicineName}. 
-      Issues: ${(uses || []).join(", ")}. Profile: ${profile?.ageGroup || "adult"}. Style: Indian/Desi.
+      const prompt = `Create a 7-Day Diet Plan for a patient taking ${medicineName}.
+      Issues: ${safeUses.join(", ")}. Profile: ${safeProfile.ageGroup}. Style: Indian/Desi.
       Return strictly JSON with keys: title, overview, avoidList (string[]), includeList (string[]), days (array of {day, morning, breakfast, lunch, snack, dinner, tip}).`;
 
       const responseText = await generateContentWithFallback(
@@ -617,8 +763,8 @@ export function createApp() {
         condition?: string;
       };
 
-      if (!medicineName || !condition) {
-        res.status(400).json({ error: "Medicine name and condition are required." });
+      if (!isCappedString(medicineName, 160) || !isCappedString(condition, 160)) {
+        res.status(400).json({ error: "Medicine name and condition are required (max 160 characters each)." });
         return;
       }
 
@@ -655,23 +801,36 @@ export function createApp() {
         location?: { lat: number; lng: number } | null;
       };
 
-      if (!Array.isArray(history) || history.length === 0) {
-        res.status(400).json({ error: "Conversation history is required." });
+      if (!Array.isArray(history) || history.length === 0 || history.length > 30) {
+        res.status(400).json({ error: "Conversation history is required (max 30 messages)." });
         return;
       }
+      const totalHistoryChars = history.reduce(
+        (sum, m) => sum + (typeof m?.content === "string" ? m.content.length : 0),
+        0
+      );
+      if (
+        totalHistoryChars > 20000 ||
+        history.some((m) => typeof m?.content === "string" && m.content.length > 4000)
+      ) {
+        res.status(400).json({ error: "Message is too long. Please keep messages shorter." });
+        return;
+      }
+      const safeLocation = sanitizeLocation(location);
 
       let contextData = "";
       if (scanHistory && scanHistory.length > 0) {
         const recentMedNames = scanHistory
           .slice(0, 5)
-          .map((item) => item.medicineName)
+          .map((item) => (isCappedString(item?.medicineName, 160) ? item.medicineName : ""))
+          .filter(Boolean)
           .join(", ");
         contextData = ` User's recent scanned medicines: [${recentMedNames}]. Use this context when relevant.`;
       }
 
       const systemInstruction = `You are MediIQ Doctor AI, a caring, clear, and safe medical companion.${contextData} Keep answers helpful, concise, and practical. ALWAYS remind the user at the end that you are an AI assistant and serious or emergency symptoms require a licensed doctor or urgent care.`;
 
-      const selectedMode = mode || "standard";
+      const selectedMode = ["standard", "deep", "fast", "search", "maps"].includes(mode as string) ? mode! : "standard";
       const ai = getGeminiClient();
 
       // Normalize history for multi-turn Gemini chat (start with first user message)
@@ -705,13 +864,13 @@ export function createApp() {
               systemInstruction,
               safetySettings: SAFETY_SETTINGS,
               tools: [{ googleMaps: {} }],
-              ...(location && typeof location.lat === "number" && typeof location.lng === "number"
+              ...(safeLocation
                 ? {
                     toolConfig: {
                       retrievalConfig: {
                         latLng: {
-                          latitude: location.lat,
-                          longitude: location.lng,
+                          latitude: safeLocation.lat,
+                          longitude: safeLocation.lng,
                         },
                       },
                     },
@@ -728,7 +887,7 @@ export function createApp() {
           return;
         } catch (mapsErr) {
           console.warn("Gemini googleMaps grounding unavailable, falling back to Places API:", mapsErr);
-          const fallbackPlaces = await queryPlacesServerFallback(latestTurn.parts[0].text, location);
+          const fallbackPlaces = await queryPlacesServerFallback(latestTurn.parts[0].text, safeLocation);
           const groundedPrompt = fallbackPlaces.summaryText
             ? `${mapsPrompt}\n\nVerified nearby places from Google Places API:\n${fallbackPlaces.summaryText}\n\nSummarize these real options clearly for the user without inventing any other places.`
             : `${mapsPrompt}\n\nNotice: Live location place lookup was unavailable; provide safe medical store / clinic search tips and advise the user to open the Stores tab for live map results.`;
@@ -811,10 +970,11 @@ export function createApp() {
         medicineName?: string;
       };
 
-      if (!query || !query.trim()) {
-        res.status(400).json({ error: "Query is required." });
+      if (!isCappedString(query, 500) || (medicineName !== undefined && !isCappedString(medicineName, 160))) {
+        res.status(400).json({ error: "Please enter a short search (max 500 characters)." });
         return;
       }
+      const safeLocation = sanitizeLocation(location);
 
       const ai = getGeminiClient();
       const medContext = medicineName
@@ -830,13 +990,13 @@ export function createApp() {
             systemInstruction: sysInst,
             safetySettings: SAFETY_SETTINGS,
             tools: [{ googleMaps: {} }],
-            ...(location && typeof location.lat === "number" && typeof location.lng === "number"
+            ...(safeLocation
               ? {
                   toolConfig: {
                     retrievalConfig: {
                       latLng: {
-                        latitude: location.lat,
-                        longitude: location.lng,
+                        latitude: safeLocation.lat,
+                        longitude: safeLocation.lng,
                       },
                     },
                   },
@@ -853,7 +1013,7 @@ export function createApp() {
       } catch (mapsErr) {
         console.warn("Maps Assistant googleMaps tool failed, using Places API fallback:", mapsErr);
         const searchTerm = medicineName ? `pharmacy medical store near ${query.trim()}` : `${query.trim()} pharmacy medical store`;
-        const fallbackPlaces = await queryPlacesServerFallback(searchTerm, location);
+        const fallbackPlaces = await queryPlacesServerFallback(searchTerm, safeLocation);
         const fallbackPrompt = fallbackPlaces.summaryText
           ? `${sysInst}\n\nUser request: "${query.trim()}"\nVerified Google Places nearby results:\n${fallbackPlaces.summaryText}\n\nSummarize these verified stores concisely without inventing extra places.`
           : `${sysInst}\n\nUser request: "${query.trim()}"\nProvide practical tips on finding an open pharmacy or 24/7 hospital chemist using the filters above.`;
@@ -895,7 +1055,20 @@ async function startServer() {
   }
 
   const server = http.createServer(app);
-  const wss = new WebSocketServer({ server, path: "/ws/live" });
+  const wss = new WebSocketServer({
+    server,
+    path: "/ws/live",
+    maxPayload: 1024 * 1024,
+    verifyClient: ({ origin, req }, done) => {
+      // Same-origin browsers only: voice sessions spend AI quota.
+      if (!origin) return done(true);
+      try {
+        done(new URL(origin).host === req.headers.host, 403, "Cross-site requests are not allowed.");
+      } catch {
+        done(false, 403, "Cross-site requests are not allowed.");
+      }
+    },
+  });
 
   wss.on("connection", async (clientWs: WebSocket, req) => {
     let session: any = null;
@@ -997,7 +1170,7 @@ async function startServer() {
               mimeType: "audio/pcm;rate=16000",
             },
           });
-        } else if (payload.text) {
+        } else if (payload.text && payload.text.length <= 2000) {
           session.sendRealtimeInput({ text: payload.text });
         }
       } catch (err) {
