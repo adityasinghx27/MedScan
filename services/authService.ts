@@ -1,5 +1,11 @@
 
-import { signInWithPopup, signOut, onAuthStateChanged } from "firebase/auth";
+import {
+  signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
+  signOut,
+  onAuthStateChanged,
+} from "firebase/auth";
 import { auth, googleProvider } from "../firebaseConfig.ts";
 import { User } from "../types.ts";
 
@@ -13,14 +19,37 @@ const mapFirebaseUser = (firebaseUser: any): User => ({
   joinedAt: firebaseUser.metadata.creationTime ? new Date(firebaseUser.metadata.creationTime).getTime() : Date.now()
 });
 
+// Popup sign-in often fails on mobile browsers and in-app webviews
+// (popup blocked, storage partitioned, or unsupported environment).
+// In those cases fall back to the redirect flow instead of dead-ending.
+const POPUP_FALLBACK_CODES = new Set([
+  'auth/popup-blocked',
+  'auth/cancelled-popup-request',
+  'auth/operation-not-supported-in-this-environment',
+  'auth/web-storage-unsupported',
+  'auth/internal-error',
+]);
+
 export const loginWithGoogle = async (): Promise<void> => {
   if (!auth || !googleProvider) throw new Error("Firebase Auth not initialized");
-  await signInWithPopup(auth, googleProvider);
+  try {
+    await signInWithPopup(auth, googleProvider);
+  } catch (error: any) {
+    const code = error?.code || '';
+    console.error('Google sign-in popup failed:', code, error?.message);
+    if (POPUP_FALLBACK_CODES.has(code)) {
+      await signInWithRedirect(auth, googleProvider);
+      return;
+    }
+    throw error;
+  }
 };
 
 export const handleRedirectResult = async (): Promise<void> => {
-  // Not used in popup flow, but kept for compatibility
-  return Promise.resolve();
+  if (!auth) return;
+  // Completes a signInWithRedirect flow when the user returns to the app.
+  // onAuthStateChanged picks up the signed-in user afterwards.
+  await getRedirectResult(auth);
 };
 
 export const logout = async (): Promise<void> => {

@@ -384,8 +384,18 @@ const App: React.FC = () => {
   const handleLogin = async () => {
     try {
       await loginWithGoogle();
-    } catch {
-      showToast('Google sign-in popup was blocked or failed. Please try again.');
+    } catch (error: any) {
+      const code = error?.code || '';
+      console.error('Login failed:', code, error?.message);
+      if (code === 'auth/popup-closed-by-user') {
+        showToast('Sign-in band kar diya gaya. Dobara try karo.');
+      } else if (code === 'auth/unauthorized-domain') {
+        showToast('Ye domain Firebase me authorized nahi hai. (auth/unauthorized-domain)');
+      } else if (code === 'auth/network-request-failed') {
+        showToast('Internet connection check karke dobara try karo.');
+      } else {
+        showToast(`Google sign-in fail ho gaya. Dobara try karo.${code ? ` (${code})` : ''}`);
+      }
     }
   };
 
