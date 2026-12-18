@@ -416,6 +416,17 @@ const clientIp = (req: Request): string => {
   return (first?.split(",")[0] || req.socket.remoteAddress || "unknown").trim();
 };
 
+// Structured log for suspicious activity (visible in Vercel runtime logs).
+// Never log request bodies, tokens, or keys — only event, path, and IP.
+const logSecurityEvent = (event: string, req: Request) => {
+  console.warn(JSON.stringify({
+    security_event: event,
+    path: req.path,
+    ip: clientIp(req),
+    at: new Date().toISOString(),
+  }));
+};
+
 const rateLimit = (bucket: string, maxPerMinute: number) =>
   (req: Request, res: Response, next: NextFunction) => {
     const now = Date.now();
@@ -433,6 +444,7 @@ const rateLimit = (bucket: string, maxPerMinute: number) =>
     }
     entry.count += 1;
     if (entry.count > maxPerMinute) {
+      logSecurityEvent("rate_limit_exceeded", req);
       res.setHeader("Retry-After", String(Math.ceil((entry.resetAt - now) / 1000)));
       res.status(429).json({ error: "Too many requests. Please wait a minute and try again." });
       return;
@@ -444,11 +456,20 @@ const rateLimit = (bucket: string, maxPerMinute: number) =>
 // other websites cannot spend this app's AI quota from visitors' browsers.
 // Non-browser clients (no Origin) are still bounded by the rate limit.
 const sameOriginOnly = (req: Request, res: Response, next: NextFunction) => {
+  // CSRF defence in depth: browsers label cross-site fetches; the API is
+  // only ever called same-origin by this app.
+  const fetchSite = req.headers["sec-fetch-site"];
+  if (fetchSite === "cross-site") {
+    logSecurityEvent("cross_site_request_blocked", req);
+    res.status(403).json({ error: "Cross-site requests are not allowed." });
+    return;
+  }
   const origin = req.headers.origin;
   if (origin) {
     try {
       const originHost = new URL(origin).host;
       if (originHost !== req.headers.host) {
+        logSecurityEvent("cross_origin_request_blocked", req);
         res.status(403).json({ error: "Cross-site requests are not allowed." });
         return;
       }
@@ -461,6 +482,7 @@ const sameOriginOnly = (req: Request, res: Response, next: NextFunction) => {
 };
 
 const securityHeaders = (_req: Request, res: Response, next: NextFunction) => {
+  res.setHeader("Strict-Transport-Security", "max-age=63072000; includeSubDomains");
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("X-Frame-Options", "DENY");
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
@@ -1031,6 +1053,12 @@ export function createApp() {
       const { status, message } = getFriendlyErrorInfo(error);
       res.status(status).json({ error: message });
     }
+  });
+
+  // Unknown API routes: JSON 404 (never the SPA shell) + security log.
+  app.use("/api", (req: Request, res: Response) => {
+    logSecurityEvent("unknown_api_route", req);
+    res.status(404).json({ error: "Not found." });
   });
 
   return app;
