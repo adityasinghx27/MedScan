@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "xyz.medilq.app",
+      "sha256_cert_fingerprints": [
+        "D9:96:9E:6C:2E:F2:6C:FA:B9:00:0F:5E:94:55:2D:9F:CE:4E:5E:98:F1:A2:E7:CF:AE:DC:DD:07:FD:CF:35:B2"
+      ]
+    }
+  }
+]
