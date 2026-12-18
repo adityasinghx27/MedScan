@@ -4,7 +4,6 @@ import MedicineResult from './components/MedicineResult.tsx';
 import Reminders from './components/Reminders.tsx';
 import History from './components/History.tsx';
 import DoctorAI from './components/DoctorAI.tsx';
-import PremiumModal from './components/PremiumModal.tsx';
 import Profile from './components/Profile.tsx';
 import LegalAndHelp from './components/LegalAndHelp.tsx';
 import AlarmRingingModal from './components/AlarmRingingModal.tsx';
@@ -44,13 +43,11 @@ import {
   deleteFamilyMemberDoc,
   deleteReminderDoc,
   ensureUserProfile,
-  setUserPremiumFirestore,
   subscribeCabinet,
   subscribeChatMessages,
   subscribeFamilyMembers,
   subscribeReminders,
   subscribeScanHistory,
-  subscribeUserProfile,
   testFirestoreConnection,
   upsertFamilyMember,
   upsertReminder,
@@ -79,7 +76,6 @@ const App: React.FC = () => {
   const [familyMembers, setFamilyMembers] = useState<FamilyMember[]>([]);
   const [cabinetItems, setCabinetItems] = useState<CabinetItem[]>([]);
   const [chatHistory, setChatHistory] = useState<ChatMessage[]>([WELCOME_MESSAGE]);
-  const [isPremium, setIsPremium] = useState<boolean>(false);
 
   // -- UI State --
   const [currentView, setCurrentView] = useState<AppView>(() => {
@@ -101,7 +97,6 @@ const App: React.FC = () => {
   const [scannedData, setScannedData] = useState<MedicineData | null>(null);
   const [patientProfile, setPatientProfile] = useState<PatientProfile | undefined>(undefined);
   const [selectedPharmacyMedicine, setSelectedPharmacyMedicine] = useState<string | null>(null);
-  const [showPremiumModal, setShowPremiumModal] = useState(false);
   const [healthTip, setHealthTip] = useState<string>('');
   const [isPreviouslyScanned, setIsPreviouslyScanned] = useState(false);
   const [overdoseWarning, setOverdoseWarning] = useState(false);
@@ -187,10 +182,6 @@ const App: React.FC = () => {
         console.error('Failed to sync profile:', err);
       });
 
-      const unsubProfile = subscribeUserProfile(currentUser.uid, (prem) => {
-        if (active) setIsPremium(prem);
-      });
-
       const unsubReminders = subscribeReminders(currentUser.uid, (items) => {
         if (active) setReminders(items);
       });
@@ -233,7 +224,6 @@ const App: React.FC = () => {
 
       return () => {
         active = false;
-        unsubProfile();
         unsubReminders();
         unsubHistory();
         unsubFamily();
@@ -280,12 +270,6 @@ const App: React.FC = () => {
       setFamilyMembers([]);
     }
 
-    try {
-      setIsPremium(localStorage.getItem(getGuestStorageKey('premium')) === 'true');
-    } catch {
-      setIsPremium(false);
-    }
-
     setIsLoadingData(false);
   }, [currentUser, isGuest, authChecked, getGuestStorageKey]);
 
@@ -314,11 +298,6 @@ const App: React.FC = () => {
     if (isLoadingData || currentUser || !isGuest) return;
     localStorage.setItem(getGuestStorageKey('chat_history'), JSON.stringify(chatHistory));
   }, [chatHistory, currentUser, isGuest, isLoadingData, getGuestStorageKey]);
-
-  useEffect(() => {
-    if (isLoadingData || currentUser || !isGuest) return;
-    localStorage.setItem(getGuestStorageKey('premium'), JSON.stringify(isPremium));
-  }, [isPremium, currentUser, isGuest, isLoadingData, getGuestStorageKey]);
 
   // -- Alarm Checker & Expiry Notification --
   useEffect(() => {
@@ -372,17 +351,6 @@ const App: React.FC = () => {
       const permission = await Notification.requestPermission();
       setNotificationPermission(permission);
     }
-  };
-
-  const handleUpgrade = async (txnId?: string) => {
-    setIsPremium(true);
-    if (currentUser) {
-      await setUserPremiumFirestore(currentUser.uid, true, txnId);
-    } else if (txnId) {
-      localStorage.setItem(getGuestStorageKey('txnId'), txnId);
-    }
-    setShowPremiumModal(false);
-    setCurrentView(AppView.PROFILE);
   };
 
   const handleLogin = async () => {
@@ -596,10 +564,8 @@ const App: React.FC = () => {
         <MedicineResult
           data={scannedData}
           profile={patientProfile}
-          isPremium={isPremium}
           isPreviouslyScanned={isPreviouslyScanned}
           overdoseWarning={overdoseWarning}
-          onOpenPremium={() => setShowPremiumModal(true)}
           onClose={() => setScannedData(null)}
           onAddReminder={(rem) => {
             addReminder(rem);
@@ -783,24 +749,6 @@ const App: React.FC = () => {
                 </button>
               </div>
 
-              {!isPremium && !isOffline && (
-                <button
-                  onClick={() => setShowPremiumModal(true)}
-                  className="w-full text-left mt-6 bg-slate-900 text-white p-7 rounded-[3rem] shadow-2xl shadow-slate-900/20 flex justify-between items-center cursor-pointer transform transition-all hover:translate-y-[-2px] active:scale-95 group relative overflow-hidden border border-slate-800"
-                >
-                  <div className="relative z-10 text-left">
-                    <h3 className="font-extrabold text-xl flex items-center tracking-tight">
-                      Expert Insights <span className="ml-2">💎</span>
-                    </h3>
-                    <p className="text-[11px] text-slate-300 mt-1 font-black uppercase tracking-widest">
-                      Unlock Detailed Safety Reports
-                    </p>
-                  </div>
-                  <div className="relative z-10 bg-white text-slate-900 px-6 py-3 rounded-2xl font-black text-xs shadow-xl tracking-widest uppercase">
-                    ₹99
-                  </div>
-                </button>
-              )}
             </div>
           </div>
         );
@@ -869,9 +817,6 @@ const App: React.FC = () => {
       case AppView.DOCTOR_AI:
         return (
           <DoctorAI
-            isPremium={isPremium}
-            onOpenPremium={() => setShowPremiumModal(true)}
-            userId={currentUser?.uid || 'guest'}
             messages={chatHistory}
             onAppendMessages={appendChatMessages}
             onClearChat={clearChatHistory}
@@ -888,7 +833,6 @@ const App: React.FC = () => {
         return (
           <div className="pb-24 bg-slate-50 min-h-screen">
             <Profile
-              isPremium={isPremium}
               familyMembers={familyMembers}
               onSaveMember={handleSaveFamilyMember}
               onRemoveMember={handleRemoveFamilyMember}
@@ -968,14 +912,6 @@ const App: React.FC = () => {
             setActiveAlarm(null);
           }}
           notificationPermission={notificationPermission}
-        />
-      )}
-
-      {showPremiumModal && (
-        <PremiumModal
-          isOpen={showPremiumModal}
-          onClose={() => setShowPremiumModal(false)}
-          onUpgrade={handleUpgrade}
         />
       )}
 
