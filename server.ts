@@ -484,7 +484,7 @@ const sameOriginOnly = (req: Request, res: Response, next: NextFunction) => {
 const securityHeaders = (_req: Request, res: Response, next: NextFunction) => {
   res.setHeader("Strict-Transport-Security", "max-age=63072000; includeSubDomains");
   res.setHeader("X-Content-Type-Options", "nosniff");
-  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("X-Frame-Options", "SAMEORIGIN"); // SAMEORIGIN (not DENY): Firebase Auth loads /__/auth/iframe in a same-origin iframe
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
   res.setHeader("Permissions-Policy", "camera=(self), microphone=(self), geolocation=(self)");
   res.setHeader("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
