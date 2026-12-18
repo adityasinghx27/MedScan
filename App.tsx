@@ -148,7 +148,11 @@ const App: React.FC = () => {
     if (introSeen) setShowIntro(false);
 
     void testFirestoreConnection();
-    handleRedirectResult().catch((error) => console.error('Redirect Error:', error));
+    handleRedirectResult().catch((error: any) => {
+        console.error('Redirect Error:', error);
+        const code = error?.code || '';
+        if (code) showToast(`Google sign-in fail ho gaya. Dobara try karo. (${code})`);
+      });
 
     const unsubscribe = subscribeToAuthChanges((user) => {
       setCurrentUser(user);
