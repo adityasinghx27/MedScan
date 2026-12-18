@@ -33,5 +33,11 @@
       ],
       "source": "/(.*)"
     }
+  ],
+  "rewrites": [
+    {
+      "source": "/__/auth/:path*",
+      "destination": "https://fresh-hour-xr4g1.firebaseapp.com/__/auth/:path*"
+    }
   ]
 }
