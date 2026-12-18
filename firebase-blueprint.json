@@ -18,9 +18,6 @@
           "type": "string",
           "maxLength": 500
         },
-        "isPremium": {
-          "type": "boolean"
-        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -30,11 +27,11 @@
           "format": "date-time"
         }
       },
-      "required": ["uid", "displayName", "isPremium", "createdAt", "updatedAt"]
+      "required": ["uid", "displayName", "createdAt", "updatedAt"]
     },
     "UserPrivateInfo": {
       "title": "UserPrivateInfo",
-      "description": "Isolated PII document storing user email and billing transaction reference.",
+      "description": "Isolated PII document storing user email.",
       "type": "object",
       "properties": {
         "uid": {
@@ -45,10 +42,6 @@
         "email": {
           "type": "string",
           "maxLength": 254
-        },
-        "txnId": {
-          "type": "string",
-          "maxLength": 120
         },
         "updatedAt": {
           "type": "string",
@@ -320,7 +313,7 @@
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
-      "description": "User profile preferences and premium status, readable/writable only by the owning user."
+      "description": "User profile preferences, readable/writable only by the owning user."
     },
     "/users/{userId}/private/{docId}": {
       "schema": { "$ref": "#/entities/UserPrivateInfo" },

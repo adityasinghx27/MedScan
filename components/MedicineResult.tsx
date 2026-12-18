@@ -6,10 +6,8 @@ import { generateDietPlan } from '../services/geminiService';
 interface MedicineResultProps {
   data: MedicineData;
   profile?: PatientProfile;
-  isPremium: boolean;
   isPreviouslyScanned: boolean;
   overdoseWarning?: boolean;
-  onOpenPremium: () => void;
   onClose: () => void;
   onAddReminder?: (rem: Reminder) => void;
   onAddToCabinet: (item: CabinetItem) => void;
@@ -19,10 +17,8 @@ interface MedicineResultProps {
 const MedicineResult: React.FC<MedicineResultProps> = ({ 
     data, 
     profile, 
-    isPremium, 
     isPreviouslyScanned, 
     overdoseWarning,
-    onOpenPremium, 
     onClose,
     onAddReminder,
     onAddToCabinet,
@@ -51,10 +47,6 @@ const MedicineResult: React.FC<MedicineResultProps> = ({
   }, [data]);
 
   const handleDownloadReport = () => {
-      if (!isPremium) {
-          onOpenPremium();
-          return;
-      }
       window.print();
   };
 
@@ -101,10 +93,6 @@ const MedicineResult: React.FC<MedicineResultProps> = ({
   };
 
   const handleGenerateDiet = async () => {
-      if (!isPremium) {
-          onOpenPremium();
-          return;
-      }
       setActionNotice(null);
       setLoadingDiet(true);
       setShowDietView(true);
@@ -214,7 +202,7 @@ const MedicineResult: React.FC<MedicineResultProps> = ({
     <div className="bg-slate-50 min-h-screen pb-32 animate-fade-in relative z-50 print:bg-white print:p-0 print:m-0">
         <style dangerouslySetInnerHTML={{ __html: `
             @media print {
-                nav, footer, button, .PremiumLock, header button, .print-hide { display: none !important; }
+                nav, footer, button, header button, .print-hide { display: none !important; }
                 .print-only { display: block !important; }
                 body { background: white !important; }
                 .bg-slate-50 { background: white !important; }
@@ -356,14 +344,14 @@ const MedicineResult: React.FC<MedicineResultProps> = ({
                 <button onClick={handleGenerateDiet} className="w-full bg-gradient-to-r from-emerald-500 to-teal-500 text-white py-5 rounded-2xl font-black text-xs uppercase tracking-widest shadow-lg shadow-emerald-200 flex items-center justify-center border border-white/20 active:scale-95 transition-transform relative overflow-hidden group">
                     <div className="absolute inset-0 bg-white/20 translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-700"></div>
                     <span className="mr-2 text-base">🥗</span> 
-                    {isPremium ? 'Get 7-Day Diet Plan' : 'Get Diet Plan (Premium 👑)'}
+                    Get 7-Day Diet Plan
                 </button>
 
                 <button onClick={handleQuickReminder} className="w-full bg-slate-900 text-white py-5 rounded-2xl font-black text-xs uppercase tracking-widest shadow-lg flex items-center justify-center">
                     Set Daily Alarm 🔔
                 </button>
                 <button onClick={handleDownloadReport} className="w-full bg-white text-slate-800 py-4 rounded-2xl font-black text-xs uppercase tracking-widest border border-slate-200 shadow-sm flex items-center justify-center">
-                    {isPremium ? 'Download Report PDF 📄' : 'Unlock Report PDF 👑'}
+                    Download Report PDF 📄
                 </button>
                 <button onClick={onClose} className="w-full text-slate-400 py-3 font-bold text-[10px] uppercase tracking-widest hover:text-slate-600">
                     Close Result

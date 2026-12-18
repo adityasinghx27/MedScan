@@ -123,7 +123,6 @@ export async function ensureUserProfile(user: User): Promise<void> {
         uid: user.uid,
         displayName: safeDisplayName,
         photoURL: safePhotoUrl,
-        isPremium: false,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
@@ -161,64 +160,6 @@ export async function ensureUserProfile(user: User): Promise<void> {
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, privatePath);
   }
-}
-
-export async function setUserPremiumFirestore(
-  uid: string,
-  isPremium: boolean,
-  txnId?: string
-): Promise<void> {
-  const userPath = `users/${uid}`;
-  try {
-    await updateDoc(doc(db, 'users', uid), {
-      isPremium: Boolean(isPremium),
-      updatedAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, userPath);
-  }
-
-  if (txnId) {
-    const privatePath = `users/${uid}/private/info`;
-    try {
-      const privateRef = doc(db, 'users', uid, 'private', 'info');
-      const snap = await getDoc(privateRef);
-      const safeTxn = truncate(txnId, 120);
-      if (snap.exists()) {
-        await updateDoc(privateRef, {
-          txnId: safeTxn,
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        await setDoc(privateRef, {
-          uid,
-          txnId: safeTxn,
-          updatedAt: serverTimestamp(),
-        });
-      }
-    } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, privatePath);
-    }
-  }
-}
-
-export function subscribeUserProfile(
-  uid: string,
-  onPremiumChange: (isPremium: boolean) => void
-): Unsubscribe {
-  const path = `users/${uid}`;
-  return onSnapshot(
-    doc(db, 'users', uid),
-    (snapshot) => {
-      if (snapshot.exists()) {
-        const data = snapshot.data();
-        onPremiumChange(Boolean(data.isPremium));
-      }
-    },
-    (error) => {
-      handleFirestoreError(error, OperationType.GET, path);
-    }
-  );
 }
 
 export function subscribeReminders(

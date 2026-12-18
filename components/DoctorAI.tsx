@@ -4,9 +4,6 @@ import { getDoctorAIResponse } from '../services/geminiService.ts';
 import LiveVoiceModal from './LiveVoiceModal.tsx';
 
 interface DoctorAIProps {
-  isPremium: boolean;
-  onOpenPremium: () => void;
-  userId: string;
   messages: ChatMessage[];
   onAppendMessages: (newMessages: ChatMessage[]) => void;
   onClearChat: () => void;
@@ -29,17 +26,11 @@ const CHAT_MODES: Array<{ id: DoctorChatMode; label: string; hint: string }> = [
 ];
 
 const DoctorAI: React.FC<DoctorAIProps> = ({
-  isPremium,
-  onOpenPremium,
-  userId,
   messages,
   onAppendMessages,
   onClearChat,
   scanHistory,
 }) => {
-  const getUsageKey = () =>
-    userId === 'guest' ? 'mediIQ_daily_chat_usage' : `mediIQ_${userId}_daily_chat_usage`;
-
   const [input, setInput] = useState('');
   const [mode, setMode] = useState<DoctorChatMode>('standard');
   const [isLoading, setIsLoading] = useState(false);
@@ -49,47 +40,10 @@ const DoctorAI: React.FC<DoctorAIProps> = ({
   const [userLocation, setUserLocation] = useState<{ lat: number; lng: number } | null>(null);
   const recognitionRef = useRef<any>(null);
 
-  const [usage, setUsage] = useState(() => {
-    const today = new Date().toISOString().split('T')[0];
-    const saved = localStorage.getItem(getUsageKey());
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        if (parsed.date === today) return parsed.count;
-      } catch {
-        return 0;
-      }
-    }
-    return 0;
-  });
-
   const scrollRef = useRef<HTMLDivElement>(null);
-  const MAX_FREE_MESSAGES = 10;
-  const isLimitReached = !isPremium && usage >= MAX_FREE_MESSAGES;
-
   useEffect(() => {
     scrollRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, isLoading]);
-
-  useEffect(() => {
-    const today = new Date().toISOString().split('T')[0];
-    const saved = localStorage.getItem(getUsageKey());
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        setUsage(parsed.date === today ? parsed.count : 0);
-      } catch {
-        setUsage(0);
-      }
-    } else {
-      setUsage(0);
-    }
-  }, [userId]);
-
-  useEffect(() => {
-    const today = new Date().toISOString().split('T')[0];
-    localStorage.setItem(getUsageKey(), JSON.stringify({ date: today, count: usage }));
-  }, [usage, userId]);
 
   useEffect(() => {
     return () => {
@@ -168,7 +122,7 @@ const DoctorAI: React.FC<DoctorAIProps> = ({
   };
 
   const handleSend = async (text: string) => {
-    if (!text.trim() || isLoading || isLimitReached) return;
+    if (!text.trim() || isLoading) return;
     setInlineNotice(null);
 
     const userMsg: ChatMessage = {
@@ -183,7 +137,6 @@ const DoctorAI: React.FC<DoctorAIProps> = ({
     onAppendMessages([userMsg]);
     setInput('');
     setIsLoading(true);
-    if (!isPremium) setUsage((prev) => prev + 1);
 
     try {
       const coords = mode === 'maps' ? await fetchOptionalLocation() : null;
@@ -274,26 +227,6 @@ const DoctorAI: React.FC<DoctorAIProps> = ({
                 )}
               </div>
 
-              {!isPremium ? (
-                <div className="flex items-center space-x-2 mt-1">
-                  <div className="w-16 h-1 bg-slate-100 rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-indigo-500"
-                      style={{ width: `${Math.min(100, (usage / MAX_FREE_MESSAGES) * 100)}%` }}
-                    ></div>
-                  </div>
-                  <span className="text-[8px] font-black text-slate-400 uppercase tracking-widest">
-                    {Math.max(0, MAX_FREE_MESSAGES - usage)} Left
-                  </span>
-                </div>
-              ) : (
-                <div className="flex items-center mt-1">
-                  <div className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse mr-1"></div>
-                  <span className="text-[8px] font-bold text-emerald-500 uppercase tracking-widest">
-                    Premium Active
-                  </span>
-                </div>
-              )}
             </div>
           </div>
 
@@ -444,24 +377,6 @@ const DoctorAI: React.FC<DoctorAIProps> = ({
       </div>
 
       <div className="fixed bottom-0 left-0 right-0 max-w-md mx-auto z-[70] bg-slate-50 border-t border-slate-100 px-6 pt-4 pb-24">
-        {isLimitReached ? (
-          <div className="bg-white rounded-[2.5rem] p-6 shadow-xl border-2 border-indigo-100 text-center animate-slide-up">
-            <div className="text-2xl mb-2">🛑</div>
-            <h3 className="text-sm font-black text-slate-900 uppercase tracking-tight">
-              Daily Limit Reached
-            </h3>
-            <p className="text-[10px] text-slate-500 font-bold mb-4 uppercase tracking-widest">
-              Upgrade to Premium for unlimited AI Consultation
-            </p>
-            <button
-              onClick={onOpenPremium}
-              className="w-full bg-indigo-600 text-white py-4 rounded-2xl font-black text-xs uppercase tracking-widest shadow-lg shadow-indigo-200 active:scale-95 transition-all"
-            >
-              Unlock Unlimited Forever 👑
-            </button>
-          </div>
-        ) : (
-          <>
             {(messages.length < 3 || mode === 'maps') && !isLoading && (
               <div className="flex flex-wrap gap-2 mb-3">
                 {quickPrompts.map((p) => (
@@ -529,8 +444,6 @@ const DoctorAI: React.FC<DoctorAIProps> = ({
                 </svg>
               </button>
             </div>
-          </>
-        )}
         <p className="text-center text-[10px] font-bold text-slate-600 uppercase tracking-[0.18em] mt-3 leading-relaxed px-4">
           AI Doctor can make mistakes. For serious conditions, see a human doctor immediately.
         </p>

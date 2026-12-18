@@ -60,7 +60,7 @@ const LegalAndHelp: React.FC = () => {
                   </div>
                   <div className="border-b border-gray-100 pb-3">
                       <h4 className="font-bold text-gray-800 text-sm">Is this free?</h4>
-                      <p className="text-gray-600 text-xs mt-1">Scanning and basic alarms are free. Detailed side effects, prescriptions, and voice features require a small one-time premium fee.</p>
+                      <p className="text-gray-600 text-xs mt-1">Yes. All MediIQ features are free to use — scanning, reminders, detailed safety reports, diet plans and Doctor AI included.</p>
                   </div>
                   <div className="border-b border-gray-100 pb-3">
                       <h4 className="font-bold text-gray-800 text-sm">Does this replace a doctor? ❌</h4>
@@ -97,7 +97,7 @@ const LegalAndHelp: React.FC = () => {
                   <p><strong>1. Information only:</strong> MediIQ provides health information for educational purposes only. It is not a substitute for professional medical advice, diagnosis, or treatment, and using it does not create a doctor–patient relationship.</p>
                   <p><strong>2. AI can be wrong:</strong> Medicine packaging varies and AI analysis can make mistakes. Always read the label yourself and confirm dosage, interactions and expiry with a pharmacist or doctor before taking any medicine.</p>
                   <p><strong>3. Emergency:</strong> In a medical emergency, call your local emergency number or go to the nearest hospital immediately. Do not wait for an AI answer.</p>
-                  <p><strong>4. Premium:</strong> Expert Insights is a one-time ₹99 unlock. Keep your payment transaction ID to restore it on a new device.</p>
+                  <p><strong>4. Free to use:</strong> MediIQ features are available free of charge. There is no paid plan or in-app purchase.</p>
                   <p><strong>5. Fair use:</strong> Do not misuse MediIQ to harm others or to obtain medicines unlawfully. Features may change as the app improves.</p>
               </div>
           )}

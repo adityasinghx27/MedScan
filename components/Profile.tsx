@@ -3,7 +3,6 @@ import React, { useState } from 'react';
 import { FamilyMember, AgeGroup, Gender, Language, User } from '../types';
 
 interface ProfileProps {
-  isPremium: boolean;
   familyMembers: FamilyMember[];
   onSaveMember: (member: FamilyMember) => void;
   onRemoveMember: (id: string) => void;
@@ -12,7 +11,7 @@ interface ProfileProps {
   onLogout: () => void;
 }
 
-const Profile: React.FC<ProfileProps> = ({ isPremium, familyMembers, onSaveMember, onRemoveMember, user, onLogin, onLogout }) => {
+const Profile: React.FC<ProfileProps> = ({ familyMembers, onSaveMember, onRemoveMember, user, onLogin, onLogout }) => {
   const [showModal, setShowModal] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   
@@ -75,7 +74,7 @@ const Profile: React.FC<ProfileProps> = ({ isPremium, familyMembers, onSaveMembe
         <h2 className="text-2xl font-bold text-gray-900 mb-6">Health Profile</h2>
 
         <div className="bg-white rounded-3xl p-6 shadow-xl border border-gray-100 mb-8 text-center relative overflow-hidden">
-            <div className={`absolute top-0 left-0 w-full h-28 bg-gradient-to-r ${isPremium ? 'from-yellow-400 to-orange-500' : 'from-teal-500 to-emerald-600'}`}></div>
+            <div className="absolute top-0 left-0 w-full h-28 bg-gradient-to-r from-teal-500 to-emerald-600"></div>
             <div className="relative z-10 -mt-2">
                 <div className="w-24 h-24 rounded-full border-4 border-white shadow-lg mx-auto bg-gray-200 flex items-center justify-center overflow-hidden bg-white">
                     {user?.photoURL ? (
@@ -83,12 +82,8 @@ const Profile: React.FC<ProfileProps> = ({ isPremium, familyMembers, onSaveMembe
                     ) : (
                       <span className="text-4xl">👤</span>
                     )}
-                    {isPremium && <span className="absolute -bottom-2 -right-2 text-2xl z-20">👑</span>}
                 </div>
                 <h3 className="text-xl font-bold mt-3 text-gray-800">{user?.displayName || 'Guest User'}</h3>
-                <div className="inline-flex items-center px-4 py-1.5 rounded-full bg-gray-100 text-gray-500 font-bold text-sm mt-4">
-                     <span>{isPremium ? 'Premium Plan' : 'Free Plan'}</span>
-                </div>
                 
                 <div className="mt-6">
                   {user ? (
