@@ -21,7 +21,7 @@ import type {
   FamilyMember,
   MedicineData,
   Reminder,
-  ScanHistoryItem,
+  ScanHistoryItem, DiaryEntry,
   User,
 } from '../types.ts';
 
@@ -530,3 +530,15 @@ export async function clearChatMessagesDocs(uid: string): Promise<void> {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
+
+// Diary: rules me diary collection add hai (repo), lekin deployed rules
+// publish hone tak permission-denied aa sakta hai — caller local fallback rakhta hai.
+export function subscribeDiary(uid:string,onData:(i:DiaryEntry[])=>void,onError?:()=>void):Unsubscribe{
+ const q=query(collection(db,'users',uid,'diary'),where('userId','==',uid));
+ return onSnapshot(q,(s)=>{const items=s.docs.map(d=>{const x=d.data();return{id:x.id||d.id,date:x.date,waterGlasses:x.waterGlasses,bpSystolic:x.bpSystolic,bpDiastolic:x.bpDiastolic,sugarMgDl:x.sugarMgDl,note:x.note,createdAt:Number(x.createdAt||Date.now())} as DiaryEntry;});items.sort((a,b)=>b.date.localeCompare(a.date));onData(items);},()=>onError?.());
+}
+export async function upsertDiaryDoc(uid:string,e:DiaryEntry):Promise<void>{
+ const id=sanitizeId(e.id);
+ await setDoc(doc(db,'users',uid,'diary',id),stripUndefined({id,userId:uid,date:truncate(e.date,10),waterGlasses:e.waterGlasses,bpSystolic:e.bpSystolic,bpDiastolic:e.bpDiastolic,sugarMgDl:e.sugarMgDl,note:e.note?truncate(e.note,300):undefined,createdAt:Number(e.createdAt||Date.now()),serverCreatedAt:serverTimestamp(),updatedAt:serverTimestamp()}));
+}
+export async function deleteDiaryDoc(uid:string,id:string):Promise<void>{await deleteDoc(doc(db,'users',uid,'diary',sanitizeId(id)));}

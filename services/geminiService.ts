@@ -6,7 +6,7 @@ import {
   ScanHistoryItem,
   DietPlan,
   DoctorChatMode,
-  TextAnalysisResult,
+  TextAnalysisResult, InteractionCheckResult, GenericInfo, DocumentExplanation,
 } from "../types.ts";
 
 const prefLang = () => (typeof localStorage !== 'undefined' && localStorage.getItem('mediIQ_lang') === 'en') ? 'english' : 'hinglish';
@@ -174,3 +174,10 @@ export const askMapsPharmacyAssistant = async (
     groundingLinks: result.groundingLinks || [],
   };
 };
+
+export const checkInteractions = async (medicines: string[]): Promise<InteractionCheckResult> =>
+  (await postJson<{data:InteractionCheckResult}>("/api/gemini/interaction-check",{medicines,language:prefLang()})).data;
+export const getGenericInfo = async (medicineName: string): Promise<GenericInfo> =>
+  (await postJson<{data:GenericInfo}>("/api/gemini/generic-info",{medicineName,language:prefLang()})).data;
+export const explainDocument = async (files: string[], docType:'prescription'|'report'): Promise<DocumentExplanation> =>
+  (await postJson<{data:DocumentExplanation}>("/api/gemini/explain-document",{files,docType,language:prefLang()})).data;

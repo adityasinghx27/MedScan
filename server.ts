@@ -828,6 +828,60 @@ export function createApp() {
     }
   });
 
+
+  const langOf = (v: unknown) => v === "english" ? "English" : "Hinglish (simple Hindi in Roman script, easy words)";
+  app.post("/api/gemini/interaction-check", async (req: Request, res: Response) => {
+    try {
+      const { medicines, language } = req.body as { medicines?: string[]; language?: string };
+      const meds = Array.isArray(medicines) ? medicines.filter((m) => isCappedString(m, 120)).map(m=>m.trim()).slice(0,6) : [];
+      if (meds.length < 2) { res.status(400).json({ error: "Kam se kam 2 dawaaiyon ke naam likho." }); return; }
+      const prompt = `Check medicine interactions between: ${meds.join(", ")}. Language: ${langOf(language)}.
+Return ONLY JSON: {"severity":"Safe|Warning|Dangerous|Unknown","summary":"...","pairs":[{"medicines":"A + B","risk":"...","advice":"..."}],"advice":"...","disclaimer":"..."}
+Rules: information only, never say it is definitely safe to take together, never give dose changes, advise doctor/pharmacist confirmation, mention alcohol/food only if relevant. If unsure use Unknown.`;
+      const text = await generateContentWithFallback({ parts: [{ text: prompt }] }, true);
+      res.json({ data: JSON.parse(cleanJsonString(text)) });
+    } catch (e) { console.error("Interaction Error:", e); const {status,message}=getFriendlyErrorInfo(e); res.status(status).json({error:message}); }
+  });
+
+  app.post("/api/gemini/generic-info", async (req: Request, res: Response) => {
+    try {
+      const { medicineName, language } = req.body as { medicineName?: string; language?: string };
+      if (!isCappedString(medicineName, 160)) { res.status(400).json({ error: "Medicine name required." }); return; }
+      const prompt = `For medicine "${medicineName}" in India, give generic information. Language: ${langOf(language)}.
+Return ONLY JSON: {"medicineName":"...","genericName":"salt/generic name with strength if known","strength":"...","cheaperOptions":["generic name/brand examples if confident"],"janAushadhi":"how to ask at Jan Aushadhi kendra","caution":"same salt+strength check, doctor/pharmacist se confirm","disclaimer":"..."}
+Rules: NEVER invent prices. Say price varies by store/company. Do not claim exact equivalence if unsure. Advise checking salt, strength, expiry and asking pharmacist/doctor before switching.`;
+      const text = await generateContentWithFallback({ parts: [{ text: prompt }] }, true);
+      res.json({ data: JSON.parse(cleanJsonString(text)) });
+    } catch (e) { console.error("Generic Error:", e); const {status,message}=getFriendlyErrorInfo(e); res.status(status).json({error:message}); }
+  });
+
+  app.post("/api/gemini/explain-document", async (req: Request, res: Response) => {
+    try {
+      const { files, docType, language } = req.body as { files?: string[]; docType?: string; language?: string };
+      const type = docType === "report" ? "report" : "prescription";
+      if (!Array.isArray(files) || files.length === 0 || files.length > 3) { res.status(400).json({ error: "1 se 3 photo/PDF bhejo." }); return; }
+      const parts: any[] = [];
+      for (const f of files) {
+        if (typeof f === "string" && f.startsWith("data:application/pdf;base64,")) {
+          const data = f.split(",")[1] || "";
+          if (!data || data.length > MAX_IMAGE_BASE64_LENGTH || !/^[A-Za-z0-9+/=]+$/.test(data)) { res.status(400).json({ error: "PDF bahut badi ya galat hai (6 MB se chhoti bhejo)." }); return; }
+          parts.push({ inlineData: { data, mimeType: "application/pdf" } });
+        } else {
+          const img = validateBase64Image(f);
+          if (!img) { res.status(400).json({ error: "Photo saaf JPG/PNG/WebP bhejo, 6 MB se chhoti." }); return; }
+          parts.push({ inlineData: { data: img.data, mimeType: img.mimeType } });
+        }
+      }
+      const task = type === "prescription"
+        ? "Explain this doctor prescription in simple words: each medicine name as written, what it is generally for, timing/dose ONLY as written (mark unclear handwriting as 'saaf nahi padh paya'), tests/advice written. Never invent a medicine or dose. Never tell user to start/stop/change medicine."
+        : "Explain this lab/blood report in simple words: each test, value, reference range as printed, whether value looks within/above/below printed range (flag: 'normal'|'dhyaan do'|'saaf nahi'), what test generally means. Never diagnose a disease. Abnormal does not always mean serious — say doctor will interpret with symptoms.";
+      const prompt = `${task} Language: ${langOf(language)}.
+Return ONLY JSON: {"title":"...","summary":"...","items":[{"heading":"...","detail":"...","flag":"optional"}],"questionsForDoctor":["..."],"disclaimer":"strong disclaimer: information only, not diagnosis/prescription, doctor se confirm karo"}`;
+      const text = await generateContentWithFallback({ parts: [...parts, { text: prompt }] }, true);
+      res.json({ data: JSON.parse(cleanJsonString(text)) });
+    } catch (e) { console.error("Explain Doc Error:", e); const {status,message}=getFriendlyErrorInfo(e); res.status(status).json({error:message}); }
+  });
+
   let healthTipCache: { text: string; at: number } | null = null;
   app.get("/api/gemini/health-tip", async (_req: Request, res: Response) => {
     // 6 ghante cache: har app-open par AI call nahi kharch hogi.

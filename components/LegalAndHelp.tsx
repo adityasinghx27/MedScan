@@ -1,10 +1,12 @@
 
 import React, { useState } from 'react';
+import { useLang } from '../services/i18n.tsx';
 
 type Tab = 'FAQ' | 'ABOUT' | 'PRIVACY' | 'TERMS';
 
 const LegalAndHelp: React.FC = () => {
   const [activeTab, setActiveTab] = useState<Tab>('FAQ');
+  const { lang } = useLang(); const hi = lang === 'hi';
 
   const [shareMsg, setShareMsg] = useState('');
   const handleShare = async () => {
@@ -33,18 +35,18 @@ const LegalAndHelp: React.FC = () => {
 
   return (
     <div className="p-6 pb-24 animate-fade-in-up">
-      <h2 className="text-2xl font-bold text-gray-900 mb-6">Help & Legal</h2>
+      <h2 className="text-2xl font-bold text-gray-900 mb-6">{hi ? 'Madad aur jaankari' : 'Help & Legal'}</h2>
 
       {/* Share Card */}
       <div className="bg-gradient-to-r from-teal-500 to-emerald-600 rounded-2xl p-5 text-white shadow-lg mb-8 relative overflow-hidden">
          <div className="relative z-10">
-             <h3 className="font-bold text-lg mb-1">Share with Family ❤️</h3>
-             <p className="text-teal-100 text-sm mb-3">Help your parents or grandparents take medicines safely.</p>
+             <h3 className="font-bold text-lg mb-1">{hi ? 'Parivaar ko bhejo ❤️' : 'Share with Family ❤️'}</h3>
+             <p className="text-teal-100 text-sm mb-3">{hi ? 'Mummy-papa, dada-dadi ko dawaai surakshit tareeke se lene me madad karo.' : 'Help your parents or grandparents take medicines safely.'}</p>
              <button 
                 onClick={handleShare}
                 className="bg-white text-teal-700 px-4 py-2 rounded-lg font-bold text-sm shadow-md hover:bg-gray-100"
              >
-                 Share App Link
+                 {hi ? 'App ka link bhejo' : 'Share App Link'}
              </button>
              {shareMsg && <p className="text-sm font-bold mt-3">{shareMsg}</p>}
          </div>
