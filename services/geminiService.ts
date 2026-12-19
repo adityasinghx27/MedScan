@@ -9,6 +9,9 @@ import {
   TextAnalysisResult,
 } from "../types.ts";
 
+const prefLang = () => (typeof localStorage !== 'undefined' && localStorage.getItem('mediIQ_lang') === 'en') ? 'english' : 'hinglish';
+const withLang = <T extends object>(profile: T) => ({ ...profile, language: prefLang() });
+
 const ensureOnline = () => {
   if (typeof navigator !== "undefined" && navigator.onLine === false) {
     throw new Error("You are currently offline. Internet is required for AI analysis.");
@@ -46,7 +49,7 @@ export const analyzeMedicineImage = async (
 ): Promise<MedicineData> => {
   const result = await postJson<{ data: MedicineData }>("/api/gemini/analyze-medicine", {
     base64Images,
-    profile,
+    profile: withLang(profile),
   }, signal);
   return result.data;
 };
@@ -64,7 +67,7 @@ export const analyzeTextQuery = async (
 ): Promise<TextAnalysisResult> => {
   const result = await postJson<TextAnalysisResult>("/api/gemini/analyze-text", {
     query,
-    profile,
+    profile: withLang(profile),
   });
   return {
     text: result.text,
@@ -82,7 +85,7 @@ export const generateDietPlan = async (
   const result = await postJson<{ data: DietPlan }>("/api/gemini/diet-plan", {
     medicineName,
     uses,
-    profile,
+    profile: withLang(profile),
     dietPrefs,
   });
   return result.data;
@@ -150,6 +153,7 @@ export const getDoctorAIResponse = async (
     scanHistory: scanHistory?.slice(-5),
     mode,
     location,
+    language: prefLang(),
   });
   if (!result.text) throw new Error("Empty response. Please try again.");
   return { text: result.text, groundingLinks: result.groundingLinks || [] };

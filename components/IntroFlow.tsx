@@ -1,10 +1,12 @@
 import React, { useState, useEffect } from 'react';
+import { useLang, LangToggle } from '../services/i18n.tsx';
 
 interface IntroFlowProps {
   onComplete: () => void;
 }
 
 const IntroFlow: React.FC<IntroFlowProps> = ({ onComplete }) => {
+  const { t } = useLang();
   const [currentSlide, setCurrentSlide] = useState(0);
   const [isExiting, setIsExiting] = useState(false);
 
@@ -12,8 +14,8 @@ const IntroFlow: React.FC<IntroFlowProps> = ({ onComplete }) => {
   
   const slides = [
     {
-      title: "Welcome to MediIQ",
-      text: "MediIQ helps you understand medicines safely using AI. Scan medicines, check side effects, and get clear information instantly.",
+      title: t('intro1t'),
+      text: t('intro1'),
       icon: (
         <div className="relative">
              <div className="w-36 h-36 bg-gradient-to-br from-teal-400 to-emerald-600 rounded-[2.5rem] flex items-center justify-center shadow-2xl shadow-teal-500/30 relative z-10">
@@ -26,11 +28,11 @@ const IntroFlow: React.FC<IntroFlowProps> = ({ onComplete }) => {
       ),
     },
     {
-      title: "Smart Medicine Scan",
-      text: "Scan or upload a medicine photo to see its uses, side effects, safety warnings, and general dosage information.",
+      title: t('intro2t'),
+      text: t('intro2'),
       icon: (
         <div className="relative">
-             <div className="w-36 h-36 bg-gradient-to-br from-indigo-500 to-blue-600 rounded-[2.5rem] flex items-center justify-center shadow-2xl shadow-indigo-500/30 relative z-10">
+             <div className="w-36 h-36 bg-gradient-to-br from-teal-500 to-emerald-600 rounded-[2.5rem] flex items-center justify-center shadow-2xl shadow-teal-500/30 relative z-10">
                 <svg className="w-16 h-16 text-white drop-shadow-md" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
              </div>
              <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-48 h-1 bg-white/20 rotate-45 blur-md"></div>
@@ -38,11 +40,11 @@ const IntroFlow: React.FC<IntroFlowProps> = ({ onComplete }) => {
       ),
     },
     {
-      title: "AI Doctor & Reminders",
-      text: "Ask health questions, set medicine reminders, and keep track of your medicine history in one place.",
+      title: t('intro3t'),
+      text: t('intro3'),
       icon: (
         <div className="relative">
-            <div className="w-36 h-36 bg-gradient-to-br from-rose-400 to-orange-500 rounded-[2.5rem] flex items-center justify-center shadow-2xl shadow-rose-500/30 relative z-10">
+            <div className="w-36 h-36 bg-gradient-to-br from-teal-400 to-emerald-600 rounded-[2.5rem] flex items-center justify-center shadow-2xl shadow-teal-500/30 relative z-10">
               <svg className="w-16 h-16 text-white drop-shadow-md" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
             </div>
             <div className="absolute -right-6 top-10 bg-white p-2 rounded-xl shadow-lg animate-bounce delay-1000">
@@ -114,12 +116,12 @@ const IntroFlow: React.FC<IntroFlowProps> = ({ onComplete }) => {
       </div>
 
       {/* Top Bar */}
-      <div className="p-8 flex justify-end relative z-20">
+      <div className="p-6 flex justify-between items-center relative z-20"><LangToggle />
         <button 
             onClick={finish}
-            className={`text-slate-400 font-bold text-xs uppercase tracking-widest hover:text-slate-800 transition-all px-4 py-2 ${currentSlide === slides.length - 1 ? 'opacity-0 pointer-events-none duration-300' : 'opacity-100 duration-300'}`}
+            className={`bg-white border border-slate-200 shadow-sm rounded-full text-slate-700 font-black text-sm hover:text-slate-900 transition-all px-5 py-2.5 ${currentSlide === slides.length - 1 ? 'opacity-0 pointer-events-none duration-300' : 'opacity-100 duration-300'}`}
         >
-            Skip
+            {t('skip')} →
         </button>
       </div>
 
@@ -127,7 +129,7 @@ const IntroFlow: React.FC<IntroFlowProps> = ({ onComplete }) => {
       <div className="flex-1 flex flex-col items-center justify-center px-8 relative z-20 pb-10">
         <div key={currentSlide} className="flex flex-col items-center w-full">
             {/* Icon Container */}
-            <div className="mb-12 animate-[float_5s_ease-in-out_infinite]">
+            <div className="mb-8 animate-[float_5s_ease-in-out_infinite]">
                  <div className="animate-[slideInUpShort_0.6s_cubic-bezier(0.2,0.8,0.2,1)_forwards]">
                     {slides[currentSlide].icon}
                  </div>
@@ -165,7 +167,7 @@ const IntroFlow: React.FC<IntroFlowProps> = ({ onComplete }) => {
             {/* Subtle glow effect on hover */}
             <div className="absolute inset-0 bg-white/10 opacity-0 group-hover:opacity-100 transition-opacity"></div>
             
-            <span className="relative z-10">{currentSlide === slides.length - 1 ? "Get Started" : "Next"}</span>
+            <span className="relative z-10">{currentSlide === slides.length - 1 ? t('getStarted') : t('next')}</span>
             {currentSlide === slides.length - 1 ? (
                 <span className="text-xl relative z-10 group-hover:translate-x-1 transition-transform">🚀</span>
             ) : (

@@ -25,7 +25,7 @@
         if (root) {
           // Don't overwrite if React is already mounted, just log or show toast if possible.
           // For critical startup errors only:
-          if (root.innerHTML.includes('Starting Engine') || root.innerHTML === '') {
+          if (root.innerHTML.includes('Khul raha hai') || root.innerHTML === '') {
              root.innerHTML = `
               <div style="padding: 20px; background: #fff; color: #000; font-family: sans-serif; height: 100vh; display: flex; flex-direction: column; justify-content: center; text-align: center;">
                 <h2 style="color: #ef4444; font-size: 20px; margin-bottom: 10px;">Startup Error</h2>
@@ -81,9 +81,9 @@
       <!-- Default Loading UI (Visible before React loads) -->
       <div style="height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #fcfdfe;">
         <div class="initial-loader"></div>
-        <h2 style="color: #0d9488; font-weight: 800; font-size: 24px; margin-top: 10px;">MediIQ</h2>
-        <p style="color: #94a3b8; font-size: 12px; margin-top: 5px;">Starting Engine...</p>
-        <p style="color: #cbd5e1; font-size: 10px; margin-top: 20px;">Requires Internet Connection</p>
+        <h2 style="font-weight: 800; font-size: 28px; margin-top: 10px;"><span style="color:#0f172a">Medi</span><span style="color:#0d9488">IQ</span></h2>
+        <p style="color: #64748b; font-size: 14px; margin-top: 5px;">Khul raha hai… / Loading…</p>
+        
       </div>
     </div>
     
@@ -95,17 +95,17 @@
       setTimeout(function() {
         var root = document.getElementById('root');
         // If the loader is still present after 8 seconds, assume connection fail
-        if (root && root.innerHTML.includes('Starting Engine')) {
+        if (root && root.innerHTML.includes('Khul raha hai')) {
            root.innerHTML = `
             <div style="padding: 30px; text-align: center; font-family: sans-serif; height: 100vh; display: flex; flex-direction: column; justify-content: center;">
-              <h1 style="color: #0d9488;">Network Issue</h1>
-              <p style="color: #64748b;">The app is taking too long to load.</p>
-              <p style="font-size: 12px; color: #94a3b8; margin: 10px 0;">Please check your internet connection and try again. This app requires internet to fetch core libraries.</p>
-              <button onclick="window.location.reload()" style="margin-top:20px; background: #0d9488; color: white; padding: 15px; border:none; border-radius: 12px; font-weight: bold;">Tap to Retry</button>
+              <h1 style="color: #0d9488;">Der lag rahi hai</h1>
+              <p style="color: #64748b;">App khulne me der ho rahi hai. Internet dheera ho sakta hai.</p>
+              <p style="font-size: 13px; color: #64748b; margin: 10px 0;">Internet check karke dobara try karo.</p>
+              <button onclick="window.location.reload()" style="margin-top:20px; background: #0d9488; color: white; padding: 15px; border:none; border-radius: 12px; font-weight: bold;">Dobara try karo</button>
             </div>
            `;
         }
-      }, 8000);
+      }, 20000);
     </script>
 </body>
 </html>

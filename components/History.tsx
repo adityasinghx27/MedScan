@@ -1,3 +1,4 @@
+import { useLang } from '../services/i18n.tsx';
 
 
 import React from 'react';
@@ -10,6 +11,7 @@ interface HistoryProps {
 }
 
 const History: React.FC<HistoryProps> = ({ history, onSelectItem, onClearHistory }) => {
+  const { t, lang } = useLang(); const hi = lang === 'hi';
   const formatDate = (timestamp: number) => {
     const date = new Date(timestamp);
     return date.toLocaleDateString('en-IN', { 
@@ -32,7 +34,7 @@ const History: React.FC<HistoryProps> = ({ history, onSelectItem, onClearHistory
     <div className="p-8 pb-40 animate-fade-in max-w-lg mx-auto">
       <div className="flex justify-between items-end mb-12">
         <div>
-          <h2 className="text-4xl font-extrabold text-slate-900 tracking-tighter">History</h2>
+          <h2 className="text-3xl font-extrabold text-slate-900">{t('history')}</h2>
           <p className="text-indigo-600 text-[10px] font-black uppercase tracking-[0.4em] mt-2 opacity-60">Past Analysis</p>
         </div>
         {history.length > 0 && (

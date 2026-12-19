@@ -2,6 +2,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App.tsx';
+import { LangProvider } from './services/i18n.tsx';
 import './index.css';
 
 (window as any).gm_authFailure = () => {
@@ -66,7 +67,7 @@ const mountApp = () => {
     root.render(
       <React.StrictMode>
         <ErrorBoundary>
-          <App />
+          <LangProvider><App /></LangProvider>
         </ErrorBoundary>
       </React.StrictMode>
     );

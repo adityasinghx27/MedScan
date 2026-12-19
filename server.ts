@@ -851,11 +851,12 @@ export function createApp() {
 
   app.post("/api/gemini/doctor-chat", async (req: Request, res: Response) => {
     try {
-      const { history, scanHistory, mode, location } = req.body as {
+      const { history, scanHistory, mode, location, language } = req.body as {
         history?: Array<{ role: string; content: string }>;
         scanHistory?: Array<{ medicineName: string }>;
         mode?: "standard" | "deep" | "fast" | "search" | "maps";
         location?: { lat: number; lng: number } | null;
+        language?: string;
       };
 
       if (!Array.isArray(history) || history.length === 0 || history.length > 30) {
@@ -885,7 +886,10 @@ export function createApp() {
         contextData = ` User's recent scanned medicines: [${recentMedNames}]. Use this context when relevant.`;
       }
 
-      const systemInstruction = `You are MediIQ Doctor AI, a caring, clear, and safe medical companion.${contextData} Keep answers helpful, concise, and practical. ALWAYS remind the user at the end that you are an AI assistant and serious or emergency symptoms require a licensed doctor or urgent care.`;
+      const langInstruction = language === "english"
+        ? "Reply in simple English."
+        : "Reply in simple Hinglish (Hindi written in Roman letters, like 'aapko bukhaar hai to aaram karo'), easy words a common Indian user understands. Medicine names can stay in English.";
+      const systemInstruction = `You are MediIQ Doctor AI, a caring, clear, and safe medical companion.${contextData} ${langInstruction} Keep answers helpful, concise, and practical. ALWAYS remind the user at the end that you are an AI assistant and serious or emergency symptoms require a licensed doctor or urgent care.`;
 
       const selectedMode = ["standard", "deep", "fast", "search", "maps"].includes(mode as string) ? mode! : "standard";
       const ai = getGeminiClient();

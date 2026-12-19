@@ -1,6 +1,7 @@
 
 import React, { useState } from 'react';
 import { CabinetItem } from '../types';
+import { useLang } from '../services/i18n.tsx';
 
 interface ExpiryCabinetProps {
   items: CabinetItem[];
@@ -9,6 +10,7 @@ interface ExpiryCabinetProps {
 }
 
 const ExpiryCabinet: React.FC<ExpiryCabinetProps> = ({ items, onDeleteItem, onClearExpired }) => {
+  const { lang } = useLang(); const hi = lang === 'hi';
   const [filter, setFilter] = useState<'all' | 'expired' | 'safe'>('all');
 
   const getDaysRemaining = (expiryDate: string) => {
@@ -40,8 +42,8 @@ const ExpiryCabinet: React.FC<ExpiryCabinetProps> = ({ items, onDeleteItem, onCl
     <div className="p-8 pb-40 animate-fade-in max-w-lg mx-auto bg-slate-50 min-h-screen">
       <div className="flex justify-between items-end mb-8">
         <div>
-          <h2 className="text-4xl font-extrabold text-slate-900 tracking-tighter">My Cabinet</h2>
-          <p className="text-teal-600 text-[10px] font-black uppercase tracking-[0.4em] mt-2 opacity-60">Expiry Tracker</p>
+          <h2 className="text-3xl font-extrabold text-slate-900">{hi ? 'Dawaai ki almari' : 'Medicine Cabinet'}</h2>
+          <p className="text-teal-600 text-[10px] font-black uppercase tracking-[0.4em] mt-2 opacity-60">{hi ? 'Expiry date dekho' : 'Expiry Tracker'}</p>
         </div>
         <div className="bg-white p-3 rounded-2xl shadow-sm border border-slate-100">
              <span className="text-2xl">💊</span>
@@ -51,14 +53,14 @@ const ExpiryCabinet: React.FC<ExpiryCabinetProps> = ({ items, onDeleteItem, onCl
       {expiredCount > 0 && (
           <div className="bg-rose-500 text-white p-5 rounded-[2rem] shadow-xl shadow-rose-500/20 mb-8 flex justify-between items-center animate-pulse-soft">
               <div>
-                  <h3 className="font-black text-lg tracking-tight">Warning: Toxic Meds!</h3>
-                  <p className="text-rose-100 text-xs font-bold mt-1">{expiredCount} medicines have expired.</p>
+                  <h3 className="font-black text-lg">{hi ? 'Dhyaan do: expiry nikal gayi!' : 'Warning: expired medicines!'}</h3>
+                  <p className="text-rose-100 text-xs font-bold mt-1">{expiredCount} {hi ? 'dawaaiyon ki expiry nikal gayi hai. Inhe mat lo.' : 'medicines have expired. Do not take them.'}</p>
               </div>
               <button 
                 onClick={onClearExpired}
                 className="bg-white text-rose-600 px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-rose-50 transition-colors"
               >
-                  Clean Up
+                  {hi ? 'Hata do' : 'Remove'}
               </button>
           </div>
       )}
@@ -71,7 +73,7 @@ const ExpiryCabinet: React.FC<ExpiryCabinetProps> = ({ items, onDeleteItem, onCl
                 onClick={() => setFilter(f)}
                 className={`flex-1 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${filter === f ? 'bg-slate-900 text-white shadow-md' : 'text-slate-400 hover:text-slate-600'}`}
               >
-                  {f}
+                  {f === 'all' ? (hi ? 'Sab' : 'All') : f === 'safe' ? (hi ? 'Theek hai' : 'Safe') : (hi ? 'Expiry nikli' : 'Expired')}
               </button>
           ))}
       </div>
@@ -119,10 +121,10 @@ const ExpiryCabinet: React.FC<ExpiryCabinetProps> = ({ items, onDeleteItem, onCl
           })}
 
           {filteredItems.length === 0 && (
-              <div className="text-center py-20 opacity-40">
+              <div className="text-center py-20 ">
                   <div className="text-6xl mb-4">🩺</div>
-                  <h3 className="font-black text-slate-900 text-xl">Cabinet Empty</h3>
-                  <p className="text-xs text-slate-500 mt-2">Scan medicines to track expiry.</p>
+                  <h3 className="font-black text-slate-900 text-xl">{items.length === 0 ? (hi ? 'Almari khaali hai' : 'Cabinet is empty') : (hi ? 'Is hisse me koi dawaai nahi' : 'No medicines in this filter')}</h3>
+                  <p className="text-xs text-slate-500 mt-2">{items.length === 0 ? (hi ? 'Dawaai scan karke expiry par nazar rakho.' : 'Scan medicines to track expiry.') : (hi ? 'Upar wala dusra hissa chuno.' : 'Try another filter above.')}</p>
               </div>
           )}
       </div>
