@@ -6,16 +6,29 @@ type Tab = 'FAQ' | 'ABOUT' | 'PRIVACY' | 'TERMS';
 const LegalAndHelp: React.FC = () => {
   const [activeTab, setActiveTab] = useState<Tab>('FAQ');
 
+  const [shareMsg, setShareMsg] = useState('');
   const handleShare = async () => {
+      const url = 'https://www.medilq.xyz/';
       const shareData = {
-          title: 'MediIQ AI',
-          text: 'Help your family take medicines on time ❤️. Identify medicines and set voice reminders with MediIQ AI.',
-          url: window.location.href
+          title: 'MediIQ',
+          text: 'Help your family take medicines on time ❤️. Identify medicines and set reminders with MediIQ.',
+          url,
       };
       try {
-          if (navigator.share) await navigator.share(shareData);
-          else alert("Link copied to clipboard!");
-      } catch (e) {}
+          if (navigator.share) { await navigator.share(shareData); return; }
+          throw new Error('no-share');
+      } catch (e: any) {
+          if (e?.name === 'AbortError') return; // user ne share band kiya
+          try {
+              await navigator.clipboard.writeText(url);
+              setShareMsg('Link copy ho gaya ✓ Ab WhatsApp par paste karke bhejo.');
+          } catch {
+              const ta = document.createElement('textarea');
+              ta.value = url; document.body.appendChild(ta); ta.select();
+              const ok = document.execCommand('copy'); ta.remove();
+              setShareMsg(ok ? 'Link copy ho gaya ✓' : `Link ye hai: ${url}`);
+          }
+      }
   };
 
   return (
@@ -33,6 +46,7 @@ const LegalAndHelp: React.FC = () => {
              >
                  Share App Link
              </button>
+             {shareMsg && <p className="text-sm font-bold mt-3">{shareMsg}</p>}
          </div>
          <div className="absolute -right-4 -bottom-4 opacity-20 text-8xl">🏥</div>
       </div>

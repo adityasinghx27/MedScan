@@ -105,13 +105,21 @@ export const checkConditionSafety = async (
 
 export const getHealthTip = async (): Promise<string> => {
   try {
+    const today = new Date().toISOString().slice(0, 10);
+    const cached = localStorage.getItem('mediScan_health_tip');
+    if (cached) {
+      const { day, text } = JSON.parse(cached);
+      if (day === today && text) return text;
+    }
     ensureOnline();
     const response = await fetch("/api/gemini/health-tip");
     if (!response.ok) {
       return "Stay hydrated and check expiry dates.";
     }
     const result = (await response.json()) as { text?: string };
-    return result.text || "Stay hydrated and check expiry dates.";
+    const text = result.text || "Stay hydrated and check expiry dates.";
+    try { localStorage.setItem('mediScan_health_tip', JSON.stringify({ day: today, text })); } catch {}
+    return text;
   } catch {
     return "Stay hydrated and check expiry dates.";
   }

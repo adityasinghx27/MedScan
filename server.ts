@@ -560,6 +560,27 @@ export function createApp() {
   });
   app.use("/api", sameOriginOnly);
   app.use("/api/gemini", rateLimit("ai", 20));
+  // Daily AI cap per IP: asal user ke liye bahut zyada (150 calls/day),
+  // lekin koi script quota khatm nahi kar sakta. Health-tip cached hai,
+  // isliye is cap se bahar hai. In-memory = per serverless instance.
+  const dailyBuckets = new Map<string, { count: number; day: string }>();
+  app.use("/api/gemini", (req: Request, res: Response, next: NextFunction) => {
+    if (req.method !== "POST") { next(); return; }
+    const day = new Date().toISOString().slice(0, 10);
+    const key = clientIp(req);
+    if (dailyBuckets.size > 5000) {
+      for (const [k, v] of dailyBuckets) if (v.day !== day) dailyBuckets.delete(k);
+    }
+    const entry = dailyBuckets.get(key);
+    if (!entry || entry.day !== day) { dailyBuckets.set(key, { count: 1, day }); next(); return; }
+    entry.count += 1;
+    if (entry.count > 150) {
+      logSecurityEvent("daily_ai_limit_exceeded", req);
+      res.status(429).json({ error: "Aaj ki AI limit poori ho gayi. Kal phir try karo. (Daily AI limit reached, try tomorrow.)" });
+      return;
+    }
+    next();
+  });
   app.use("/api/config", rateLimit("config", 60));
 
   app.get("/api/config", (_req: Request, res: Response) => {
@@ -807,16 +828,24 @@ export function createApp() {
     }
   });
 
+  let healthTipCache: { text: string; at: number } | null = null;
   app.get("/api/gemini/health-tip", async (_req: Request, res: Response) => {
+    // 6 ghante cache: har app-open par AI call nahi kharch hogi.
+    res.setHeader("Cache-Control", "public, max-age=21600");
+    if (healthTipCache && Date.now() - healthTipCache.at < 6 * 60 * 60 * 1000) {
+      res.json({ text: healthTipCache.text });
+      return;
+    }
     try {
       const responseText = await generateContentWithFallback(
         { parts: [{ text: "One short health tip about medicine safety (15 words max)." }] },
         false
       );
+      healthTipCache = { text: responseText, at: Date.now() };
       res.json({ text: responseText });
     } catch (error) {
       console.error("Health Tip Error:", error);
-      res.json({ text: "Stay hydrated and check expiry dates." });
+      res.json({ text: healthTipCache?.text || "Stay hydrated and check expiry dates." });
     }
   });
 

@@ -10,7 +10,10 @@ export default defineConfig(() => {
         host: '0.0.0.0',
       },
       plugins: [react(), tailwindcss()],
-      build: { sourcemap: false },
+      build: { sourcemap: false, rollupOptions: { output: { manualChunks: {
+        react: ['react', 'react-dom'],
+        firebase: ['firebase/app', 'firebase/auth', 'firebase/firestore'],
+      } } } },
       resolve: {
         alias: {
           '@': path.resolve(__dirname, '.'),
