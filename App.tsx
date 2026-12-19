@@ -64,9 +64,10 @@ const WELCOME_MESSAGE: ChatMessage = {
 const App: React.FC = () => {
   // -- Auth State --
   const [currentUser, setCurrentUser] = useState<User | null>(null);
-  const [isGuest, setIsGuest] = useState<boolean>(
-    () => localStorage.getItem('mediScan_is_guest') === 'true'
-  );
+  // Guest mode is deliberately NOT persisted: anyone who is not signed in
+  // sees the welcome/login screen first on every fresh open (the old
+  // persisted flag made the app skip straight to the homepage).
+  const [isGuest, setIsGuest] = useState<boolean>(false);
   const [authChecked, setAuthChecked] = useState(false);
   const [showIntro, setShowIntro] = useState<boolean>(true);
 
@@ -139,6 +140,7 @@ const App: React.FC = () => {
 
   // -- Initialization & Auth --
   useEffect(() => {
+    localStorage.removeItem('mediScan_is_guest');
     const introSeen = localStorage.getItem('mediScan_intro_seen');
     if (introSeen) setShowIntro(false);
 
@@ -373,7 +375,7 @@ const App: React.FC = () => {
 
   const handleGuestContinue = () => {
     setIsGuest(true);
-    localStorage.setItem('mediScan_is_guest', 'true');
+    localStorage.removeItem('mediScan_is_guest');
   };
 
   const handleLogout = async () => {
@@ -543,6 +545,15 @@ const App: React.FC = () => {
   // -- Render Flow --
   if (showIntro) {
     return <IntroFlow onComplete={handleIntroComplete} />;
+  }
+
+  if (!authChecked && !isGuest) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center">
+        <div className="text-6xl mb-4">💊</div>
+        <div className="text-2xl font-extrabold text-slate-900 tracking-tighter">MediIQ</div>
+      </div>
+    );
   }
 
   if (authChecked && !currentUser && !isGuest) {
