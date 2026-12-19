@@ -30,8 +30,27 @@ const POPUP_FALLBACK_CODES = new Set([
   'auth/internal-error',
 ]);
 
+// In the Android app (TWA / standalone display mode) the popup flow opens
+// the Firebase auth handler in a separate Custom Tab where the opener
+// handshake never completes — the user just sees a blank/black page and no
+// error is thrown, so the popup fallback below never triggers. Use the
+// redirect flow directly there; it is safe because authDomain is our own
+// origin (www.medilq.xyz), so no third-party storage partitioning applies.
+const isStandaloneApp = (): boolean => {
+  if (typeof window === "undefined") return false;
+  const standalone =
+    window.matchMedia?.("(display-mode: standalone)")?.matches ||
+    (window.navigator as any).standalone === true;
+  const fromAndroidApp = document.referrer.startsWith("android-app://");
+  return Boolean(standalone || fromAndroidApp);
+};
+
 export const loginWithGoogle = async (): Promise<void> => {
   if (!auth || !googleProvider) throw new Error("Firebase Auth not initialized");
+  if (isStandaloneApp()) {
+    await signInWithRedirect(auth, googleProvider);
+    return;
+  }
   try {
     await signInWithPopup(auth, googleProvider);
   } catch (error: any) {
