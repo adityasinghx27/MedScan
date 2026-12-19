@@ -76,3 +76,10 @@ html { font-size: 16px; -webkit-text-size-adjust: 100%; }
 .text-\[10px\] { font-size: 11.5px !important; }
 .text-\[11px\] { font-size: 12.5px !important; }
 .text-xs { font-size: 13px !important; line-height: 1.45 !important; }
+
+/* Bade akshar mode — buddhe users ke liye */
+html.large-text { font-size: 19px; }
+html.large-text .text-sm { font-size: 16.5px !important; line-height: 1.55 !important; }
+html.large-text .text-xs { font-size: 15px !important; }
+html.large-text .text-\[10px\], html.large-text .text-\[11px\] { font-size: 14px !important; }
+html.large-text button { min-height: 44px; }

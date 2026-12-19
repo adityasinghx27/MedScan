@@ -1,4 +1,5 @@
 
+import { useLang } from '../services/i18n.tsx';
 import React, { useRef, useState, useCallback } from 'react';
 import { analyzeMedicineImage } from '../services/geminiService';
 import { MedicineData, PatientProfile, AgeGroup, Gender, Language, FamilyMember } from '../types';
@@ -10,6 +11,7 @@ interface ScannerProps {
 }
 
 const Scanner: React.FC<ScannerProps> = ({ familyMembers, onScanComplete, onError }) => {
+  const { t, lang } = useLang(); const hi = lang === 'hi';
   const [images, setImages] = useState<string[]>([]);
   const [analyzing, setAnalyzing] = useState(false);
   const [showForm, setShowForm] = useState(false);
@@ -387,7 +389,7 @@ const Scanner: React.FC<ScannerProps> = ({ familyMembers, onScanComplete, onErro
                   <div className="w-24 h-24 bg-white/20 backdrop-blur-2xl rounded-[2.5rem] flex items-center justify-center mb-6 border border-white/40 shadow-2xl animate-pulse-soft">
                        <svg className="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
                   </div>
-                  <h3 className="text-4xl font-black tracking-tighter mb-2">Scan Medicine</h3>
+                  <h3 className="text-3xl font-black mb-2">{t('scanTitle')}</h3>
                   <p className="text-teal-100/80 font-black text-[11px] tracking-[0.4em] uppercase">Box • Strip • Prescription</p>
               </div>
            </button>
@@ -409,7 +411,7 @@ const Scanner: React.FC<ScannerProps> = ({ familyMembers, onScanComplete, onErro
                             <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
                         </div>
                         <div className="text-left">
-                            <span className="block text-white text-3xl font-black tracking-tighter leading-none mb-1.5">Gallery Import</span>
+                            <span className="block text-white text-3xl font-black tracking-tighter leading-none mb-1.5">{hi ? 'Gallery se photo lo' : 'Gallery Import'}</span>
                             <span className="text-indigo-100 text-[11px] font-black uppercase tracking-[0.3em]">AI Image Analysis</span>
                         </div>
                     </div>

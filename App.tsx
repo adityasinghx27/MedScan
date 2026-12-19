@@ -26,6 +26,7 @@ import {
   ChatMessage,
 } from './types.ts';
 import { getHealthTip } from './services/geminiService.ts';
+import { useLang, LangToggle, Brand } from './services/i18n.tsx';
 import {
   subscribeToAuthChanges,
   loginWithGoogle,
@@ -72,6 +73,7 @@ const slugForView = (v: AppView) => v === AppView.PHARMACIES ? 'stores' : v.toLo
 const viewForHash = () => VIEW_SLUGS[window.location.hash.replace('#','').toLowerCase()] || AppView.HOME;
 
 const App: React.FC = () => {
+  const { t, lang } = useLang();
   // -- Auth State --
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   // Guest mode is deliberately NOT persisted: anyone who is not signed in
@@ -636,8 +638,8 @@ const App: React.FC = () => {
   if (!authChecked && !isGuest) {
     return (
       <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center">
-        <div className="text-6xl mb-4">💊</div>
-        <div className="text-2xl font-extrabold text-slate-900 tracking-tighter">MediIQ</div>
+        <img src="/icon-192.png" alt="MediIQ" className="w-20 h-20 rounded-3xl mb-4 shadow-xl" />
+        <Brand className="text-3xl" />
       </div>
     );
   }
@@ -683,15 +685,15 @@ const App: React.FC = () => {
             <header className="sticky top-0 z-40 bg-slate-50 px-6 pt-10 pb-4 flex justify-between items-center shadow-sm border-b border-slate-100/50">
               <div className="group cursor-default">
                 <div className="flex items-center space-x-2.5">
-                  <h1 className="text-4xl font-extrabold tracking-tighter bg-gradient-to-br from-slate-900 via-teal-800 to-slate-800 bg-clip-text text-transparent">
-                    MediIQ
-                  </h1>
+                  <h1><Brand className="text-4xl" /></h1>
                   <div className="w-2.5 h-2.5 bg-rose-500 rounded-full animate-heartbeat shadow-[0_0_12px_rgba(244,63,94,0.6)]"></div>
                 </div>
                 <p className="text-[11px] font-bold uppercase tracking-[0.3em] text-slate-600 ml-0.5 mt-1.5">
-                  AI Health Companion
+                  {t('tagline')}
                 </p>
               </div>
+              <div className="flex items-center gap-2">
+              <LangToggle />
               <button
                 onClick={() => setCurrentView(AppView.INFO)}
                 aria-label="Help, privacy and terms"
@@ -706,6 +708,7 @@ const App: React.FC = () => {
                   />
                 </svg>
               </button>
+              </div>
             </header>
 
             <div className="px-6 pb-32 pt-6 max-w-lg mx-auto">
@@ -725,9 +728,9 @@ const App: React.FC = () => {
                     />
                   </svg>
                   <div>
-                    <h4 className="text-sm font-bold">You are Offline</h4>
+                    <h4 className="text-sm font-bold">{t('offlineTitle')}</h4>
                     <p className="text-[10px] text-slate-400">
-                      Scanner & Doctor AI require internet. Local history & alarms are active.
+                      {t('offlineText')}
                     </p>
                   </div>
                 </div>
@@ -740,7 +743,7 @@ const App: React.FC = () => {
                   </div>
                   <div>
                     <h4 className="text-[10px] font-black text-teal-600/70 uppercase tracking-widest mb-1.5">
-                      Smart Tip
+                      {t('smartTip')}
                     </h4>
                     <span className="text-sm text-slate-700 font-bold leading-relaxed">{healthTip}</span>
                   </div>
@@ -753,43 +756,18 @@ const App: React.FC = () => {
                 onError={(msg) => showToast(msg)}
               />
 
-              {/* Interactive Medical Store Locator Entry */}
-              <div className="mt-6">
-                <button
-                  onClick={() => openPharmaciesForMedicine()}
-                  className="w-full bg-gradient-to-r from-teal-600 to-emerald-600 text-white p-5 rounded-[2rem] shadow-xl shadow-teal-700/20 flex items-center justify-between active:scale-95 transition-all"
-                >
-                  <div className="flex items-center space-x-4">
-                    <div className="w-12 h-12 bg-white/20 rounded-2xl flex items-center justify-center text-2xl">
-                      🏥
-                    </div>
-                    <div className="text-left">
-                      <h3 className="font-black text-base leading-tight">Nearby Medical Stores</h3>
-                      <p className="text-[10px] text-teal-100 font-black uppercase tracking-widest mt-0.5">
-                        Nearby stores • Map & directions
-                      </p>
-                    </div>
-                  </div>
-                  <div className="w-8 h-8 bg-white/15 rounded-full flex items-center justify-center">
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M9 5l7 7-7 7" />
-                    </svg>
-                  </div>
-                </button>
-              </div>
-
               <div className="grid grid-cols-2 gap-4 mt-4">
                 <button
                   onClick={() => setCurrentView(AppView.SEARCH)}
-                  className="col-span-2 bg-blue-600 text-white p-5 rounded-[2rem] shadow-xl shadow-blue-600/20 border border-blue-500 flex items-center justify-center space-x-3 group active:scale-95 transition-all"
+                  className="col-span-2 bg-teal-600 text-white p-5 rounded-[2rem] shadow-xl shadow-teal-600/20 border border-teal-500 flex items-center justify-center space-x-3 group active:scale-95 transition-all"
                 >
                   <div className="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center text-xl">
                     🔍
                   </div>
                   <div className="text-left">
-                    <h3 className="font-bold text-sm leading-tight">Search & Compare</h3>
-                    <p className="text-[10px] text-blue-100 font-black uppercase tracking-widest mt-0.5">
-                      Google Search Grounded
+                    <h3 className="font-bold text-sm leading-tight">{t('searchCompare')}</h3>
+                    <p className="text-[10px] text-teal-100 font-black uppercase tracking-widest mt-0.5">
+                      {t('searchCompareSub')}
                     </p>
                   </div>
                 </button>
@@ -798,26 +776,26 @@ const App: React.FC = () => {
                   onClick={() => setCurrentView(AppView.CABINET)}
                   className="bg-white text-slate-900 p-5 rounded-[2rem] shadow-xl shadow-slate-200/50 border border-slate-100 flex flex-col items-center justify-center group active:scale-95 transition-all"
                 >
-                  <div className="w-10 h-10 bg-indigo-50 text-indigo-500 rounded-2xl flex items-center justify-center text-xl mb-3">
+                  <div className="w-10 h-10 bg-teal-50 text-teal-600 rounded-2xl flex items-center justify-center text-xl mb-3">
                     🗄️
                   </div>
-                  <h3 className="font-bold text-sm leading-tight">Virtual Cabinet</h3>
+                  <h3 className="font-bold text-sm leading-tight">{t('cabinet')}</h3>
                   <p className="text-[10px] text-slate-600 font-black uppercase tracking-widest mt-1">
-                    Check Expiry
+                    {t('cabinetSub')}
                   </p>
                 </button>
 
                 <button
                   onClick={() => setCurrentView(AppView.EMERGENCY)}
-                  className="bg-slate-900 text-white p-5 rounded-[2rem] shadow-xl shadow-slate-900/20 flex flex-col items-center justify-center group active:scale-95 transition-all relative overflow-hidden"
+                  className="bg-white text-slate-900 p-5 rounded-[2rem] shadow-xl shadow-slate-200/50 border border-slate-100 flex flex-col items-center justify-center group active:scale-95 transition-all relative overflow-hidden"
                 >
                   <div className="absolute top-0 right-0 p-2 opacity-10 text-3xl">🆘</div>
                   <div className="w-10 h-10 bg-rose-500 text-white rounded-2xl flex items-center justify-center text-xl mb-3 shadow-lg shadow-rose-500/40">
                     ❤️
                   </div>
-                  <h3 className="font-bold text-sm leading-tight">Life Saver</h3>
-                  <p className="text-[10px] text-slate-300 font-black uppercase tracking-widest mt-1">
-                    QR Wallpaper
+                  <h3 className="font-bold text-sm leading-tight">{t('lifeSaver')}</h3>
+                  <p className="text-[10px] text-slate-600 font-black uppercase tracking-widest mt-1">
+                    {t('lifeSaverSub')}
                   </p>
                 </button>
               </div>
@@ -825,20 +803,20 @@ const App: React.FC = () => {
               <div className="mt-4">
                 <button
                   onClick={() => setCurrentView(AppView.DERMA)}
-                  className="w-full bg-gradient-to-r from-violet-600 to-indigo-600 text-white p-6 rounded-[2.5rem] shadow-xl shadow-violet-900/20 flex items-center justify-between group active:scale-95 transition-all relative overflow-hidden"
+                  className="w-full bg-white text-slate-900 border border-slate-100 p-5 rounded-[2rem] shadow-xl shadow-slate-200/50 flex items-center justify-between group active:scale-95 transition-all relative overflow-hidden"
                 >
                   <div className="flex items-center space-x-4 relative z-10">
-                    <div className="w-12 h-12 bg-white/20 backdrop-blur-md rounded-2xl flex items-center justify-center text-2xl shadow-inner border border-white/20">
+                    <div className="w-12 h-12 bg-teal-50 rounded-2xl flex items-center justify-center text-2xl">
                       🧬
                     </div>
                     <div className="text-left">
-                      <h3 className="font-black text-lg leading-tight">Derma-Scan</h3>
-                      <p className="text-[10px] text-violet-200 font-black uppercase tracking-widest">
-                        AI Skin Analysis
+                      <h3 className="font-black text-base leading-tight">{t('derma')}</h3>
+                      <p className="text-[10px] text-slate-600 font-black uppercase tracking-widest">
+                        {t('dermaSub')}
                       </p>
                     </div>
                   </div>
-                  <div className="w-8 h-8 bg-white/10 rounded-full flex items-center justify-center relative z-10">
+                  <div className="w-8 h-8 bg-teal-50 text-teal-700 rounded-full flex items-center justify-center relative z-10">
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M9 5l7 7-7 7" />
                     </svg>
@@ -948,7 +926,7 @@ const App: React.FC = () => {
     <>
       {/* Desktop side panels (hidden on mobile) */}
       <aside className="hidden lg:flex fixed inset-y-0 left-0 w-[calc(50%-14rem)] flex-col justify-center px-14 text-white pointer-events-none z-0" aria-hidden="true">
-        <p className="text-5xl font-extrabold tracking-tighter">MediIQ</p>
+        <p className="text-5xl font-extrabold"><span className="text-white">Medi</span><span className="text-teal-300">IQ</span></p>
         <p className="mt-3 text-teal-100/90 font-semibold max-w-xs leading-relaxed">
           Your AI health companion — scan medicines, set reminders, find nearby medical stores.
         </p>
@@ -992,7 +970,7 @@ const App: React.FC = () => {
       )}
 
       <main ref={mainRef} className="min-h-screen relative z-10 overflow-y-auto hide-scrollbar bg-slate-50">
-        <Suspense fallback={<div className="p-10 text-center text-slate-500 font-bold">Loading…</div>}>{renderContent()}</Suspense>
+        <Suspense fallback={<div className="p-10 text-center text-slate-500 font-bold">{t('loading')}</div>}>{renderContent()}</Suspense>
       </main>
 
       {activeAlarm && (
@@ -1024,32 +1002,32 @@ const App: React.FC = () => {
               {
                 view: AppView.HOME,
                 icon: 'M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z M15 13a3 3 0 11-6 0 3 3 0 016 0z',
-                label: 'Home',
+                label: t('home'),
               },
               {
                 view: AppView.PHARMACIES,
                 icon: 'M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z M15 11a3 3 0 11-6 0 3 3 0 016 0z',
-                label: 'Stores',
+                label: t('stores'),
               },
               {
                 view: AppView.REMINDERS,
                 icon: 'M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9',
-                label: 'Alarms',
+                label: t('reminders'),
               },
               {
                 view: AppView.DOCTOR_AI,
                 icon: 'M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z',
-                label: 'Doctor',
+                label: t('doctor'),
               },
               {
                 view: AppView.HISTORY,
                 icon: 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z',
-                label: 'History',
+                label: t('history'),
               },
               {
                 view: AppView.PROFILE,
                 icon: 'M5.121 17.804A13.937 13.937 0 0112 16c2.5 0 4.847.655 6.879 1.804M15 10a3 3 0 11-6 0 3 3 0 016 0zm6 2a9 9 0 11-18 0 9 9 0 0118 0z',
-                label: 'Profile',
+                label: t('profile'),
               },
             ].map((item) => {
               const isActive =
@@ -1065,12 +1043,12 @@ const App: React.FC = () => {
                   aria-label={item.label}
                   aria-current={isActive ? 'page' : undefined}
                   className={`flex flex-1 flex-col items-center justify-center py-1 rounded-xl transition-all duration-300 ${
-                    isActive ? 'text-slate-900' : 'text-slate-600 hover:text-slate-900'
+                    isActive ? 'text-teal-700' : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
                   <div
-                    className={`mb-1 transition-all duration-300 ${
-                      isActive ? 'bg-slate-900 text-white p-2 rounded-2xl shadow-lg' : ''
+                    className={`mb-1 p-2 rounded-2xl transition-colors duration-200 ${
+                      isActive ? 'bg-teal-600 text-white shadow-lg' : 'text-slate-500'
                     }`}
                   >
                     <svg

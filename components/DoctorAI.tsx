@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { ChatMessage, DoctorChatMode, ScanHistoryItem } from '../types.ts';
 import { getDoctorAIResponse } from '../services/geminiService.ts';
+import { useLang, TKey } from '../services/i18n.tsx';
 
 interface DoctorAIProps {
   messages: ChatMessage[];
@@ -58,12 +59,12 @@ const MarkdownText: React.FC<{ content: string }> = ({ content }) => {
   return <div>{out}</div>;
 };
 
-const CHAT_MODES: Array<{ id: DoctorChatMode; label: string; hint: string }> = [
-  { id: 'standard', label: 'Balanced', hint: 'Multi-turn health guidance' },
-  { id: 'deep', label: 'Deep Think', hint: 'Complex symptom & interaction reasoning' },
-  { id: 'fast', label: 'Fast', hint: 'Quick answers' },
-  { id: 'search', label: 'Web Search', hint: 'Latest medical guidance & citations' },
-  { id: 'maps', label: 'Maps Care', hint: 'Find nearby clinics, hospitals & chemists' },
+const CHAT_MODES: Array<{ id: DoctorChatMode; labelKey: TKey; hintKey: TKey }> = [
+  { id: 'standard', labelKey: 'modeNormal', hintKey: 'modeNormalHint' },
+  { id: 'fast', labelKey: 'modeFast', hintKey: 'modeFastHint' },
+  { id: 'deep', labelKey: 'modeDeep', hintKey: 'modeDeepHint' },
+  { id: 'search', labelKey: 'modeSearch', hintKey: 'modeSearchHint' },
+  { id: 'maps', labelKey: 'modeMaps', hintKey: 'modeMapsHint' },
 ];
 
 const DoctorAI: React.FC<DoctorAIProps> = ({
@@ -72,6 +73,7 @@ const DoctorAI: React.FC<DoctorAIProps> = ({
   onClearChat,
   scanHistory,
 }) => {
+  const { t, lang } = useLang();
   const [input, setInput] = useState('');
   const [mode, setMode] = useState<DoctorChatMode>('standard');
   const [isLoading, setIsLoading] = useState(false);
@@ -132,7 +134,7 @@ const DoctorAI: React.FC<DoctorAIProps> = ({
 
     const recognition = new SpeechRecognition();
     recognitionRef.current = recognition;
-    recognition.lang = 'en-US';
+    recognition.lang = lang === 'hi' ? 'hi-IN' : 'en-IN';
     recognition.interimResults = false;
     recognition.maxAlternatives = 1;
 
@@ -221,7 +223,7 @@ const DoctorAI: React.FC<DoctorAIProps> = ({
       <header className="p-5 pt-9 bg-white border-b border-slate-100 shrink-0 relative z-[60] shadow-sm">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center space-x-3 min-w-0">
-            <div className="w-11 h-11 bg-indigo-600 rounded-2xl flex items-center justify-center text-2xl shadow-lg shadow-indigo-100 relative shrink-0">
+            <div className="w-11 h-11 bg-teal-600 rounded-2xl flex items-center justify-center text-2xl shadow-lg shadow-teal-100 relative shrink-0">
               👨‍⚕️
               {scanHistory.length > 0 && (
                 <span
@@ -239,11 +241,7 @@ const DoctorAI: React.FC<DoctorAIProps> = ({
                   <span className="text-[9px] font-bold text-teal-600 bg-teal-50 px-2 py-0.5 rounded-md uppercase tracking-widest">
                     History Connected
                   </span>
-                ) : (
-                  <span className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">
-                    No History
-                  </span>
-                )}
+) : null}
               </div>
 
             </div>
@@ -287,12 +285,12 @@ const DoctorAI: React.FC<DoctorAIProps> = ({
               onClick={() => handleModeSelect(m.id)}
               className={`shrink-0 px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all border ${
                 mode === m.id
-                  ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
+                  ? 'bg-teal-600 text-white border-teal-600 shadow-sm'
                   : 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100'
               }`}
-              title={m.hint}
+              title={t(m.hintKey)}
             >
-              {m.label}
+              {t(m.labelKey)}
             </button>
           ))}
         </div>

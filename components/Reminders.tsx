@@ -1,3 +1,4 @@
+import { useLang } from '../services/i18n.tsx';
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Reminder, FoodContext, RepeatType, SoundType, VoiceTone, VoiceGender } from '../types';
 
@@ -12,6 +13,7 @@ interface RemindersProps {
 }
 
 const Reminders: React.FC<RemindersProps> = ({ reminders, addReminder, updateReminder, deleteReminder, toggleReminder, notificationPermission, onRequestNotificationPermission }) => {
+  const { t, lang } = useLang(); const hi = lang === 'hi';
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   
@@ -239,7 +241,7 @@ const Reminders: React.FC<RemindersProps> = ({ reminders, addReminder, updateRem
     <div className="p-8 pb-40 animate-fade-in max-w-lg mx-auto bg-slate-50 min-h-screen">
       <div className="flex justify-between items-end mb-12">
         <div>
-            <h2 className="text-4xl font-extrabold text-slate-900 tracking-tighter">My Alarms</h2>
+            <h2 className="text-3xl font-extrabold text-slate-900">{t('reminders')}</h2>
             <p className="text-teal-600 text-[10px] font-black uppercase tracking-[0.4em] mt-2 opacity-60">Precision Schedule</p>
         </div>
         <button onClick={() => { resetForm(); setShowForm(!showForm); }} className="bg-slate-900 text-white w-14 h-14 rounded-3xl shadow-2xl flex items-center justify-center hover:scale-110 active:scale-90 transition-all border border-slate-700">
@@ -397,7 +399,7 @@ const Reminders: React.FC<RemindersProps> = ({ reminders, addReminder, updateRem
                     <div className="w-32 h-32 bg-white rounded-[3.5rem] flex items-center justify-center mx-auto mb-8 text-slate-100 shadow-xl border border-slate-50">
                         <svg className="w-14 h-14 text-slate-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                     </div>
-                    <h3 className="text-slate-900 font-black text-2xl tracking-tighter">No Active Alarms</h3>
+                    <h3 className="text-slate-900 font-black text-2xl tracking-tighter">{hi ? 'Koi reminder nahi hai' : 'No reminders yet'}</h3>
                     <p className="text-slate-400 text-[10px] font-black uppercase tracking-widest mt-2">Time for your first med?</p>
                 </div>
             )}
