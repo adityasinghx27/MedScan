@@ -746,11 +746,15 @@ export function createApp() {
 
   app.post("/api/gemini/diet-plan", async (req: Request, res: Response) => {
     try {
-      const { medicineName, uses, profile } = req.body as {
+      const { medicineName, uses, profile, dietPrefs } = req.body as {
         medicineName?: string;
         uses?: string[];
         profile?: { ageGroup?: string };
+        dietPrefs?: { foodType?: string; allergy?: string };
       };
+      const foodType = ["veg", "non-veg", "eggetarian"].includes(String(dietPrefs?.foodType))
+        ? String(dietPrefs?.foodType) : "veg";
+      const allergy = isCappedString(dietPrefs?.allergy, 120) ? dietPrefs!.allergy : "";
 
       if (!isCappedString(medicineName, 160)) {
         res.status(400).json({ error: "Medicine name is required (max 160 characters)." });
@@ -763,6 +767,8 @@ export function createApp() {
 
       const prompt = `Create a 7-Day Diet Plan for a patient taking ${medicineName}.
       Issues: ${safeUses.join(", ")}. Profile: ${safeProfile.ageGroup}. Style: Indian/Desi.
+      Food preference: ${foodType} (strictly respect this). Allergy/avoid: ${allergy || "none stated"} (never include these).
+      Every day MUST include a snack. This is general information, not medical advice.
       Return strictly JSON with keys: title, overview, avoidList (string[]), includeList (string[]), days (array of {day, morning, breakfast, lunch, snack, dinner, tip}).`;
 
       const responseText = await generateContentWithFallback(

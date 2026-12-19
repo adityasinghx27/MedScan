@@ -1,7 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { ChatMessage, DoctorChatMode, ScanHistoryItem } from '../types.ts';
 import { getDoctorAIResponse } from '../services/geminiService.ts';
-import LiveVoiceModal from './LiveVoiceModal.tsx';
 
 interface DoctorAIProps {
   messages: ChatMessage[];
@@ -16,6 +15,48 @@ declare global {
     SpeechRecognition: any;
   }
 }
+
+
+// Safe mini-markdown renderer (no HTML injection): bold, italic, code, headings, lists, tables
+const renderInline = (text: string, keyPrefix: string) => {
+  const parts = text.split(/(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g).filter(Boolean);
+  return parts.map((part, i) => {
+    if (part.startsWith('**') && part.endsWith('**')) return <strong key={`${keyPrefix}-${i}`}>{part.slice(2, -2)}</strong>;
+    if (part.startsWith('*') && part.endsWith('*')) return <em key={`${keyPrefix}-${i}`}>{part.slice(1, -1)}</em>;
+    if (part.startsWith('`') && part.endsWith('`')) return <code key={`${keyPrefix}-${i}`} className="bg-slate-100 px-1 rounded text-[13px]">{part.slice(1, -1)}</code>;
+    return <span key={`${keyPrefix}-${i}`}>{part}</span>;
+  });
+};
+const MarkdownText: React.FC<{ content: string }> = ({ content }) => {
+  const lines = content.split('\n');
+  const out: React.ReactNode[] = [];
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    if (/^\s*\|.*\|\s*$/.test(line) && i + 1 < lines.length && /^\s*\|[\s:|-]+\|\s*$/.test(lines[i + 1])) {
+      const header = line.split('|').map((c) => c.trim()).filter(Boolean);
+      const rows: string[][] = [];
+      i += 2;
+      while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) {
+        rows.push(lines[i].split('|').map((c) => c.trim()).filter(Boolean)); i++;
+      }
+      out.push(
+        <div key={`t-${i}`} className="overflow-x-auto my-2"><table className="text-[13px] border-collapse w-full">
+          <thead><tr>{header.map((h, j) => <th key={j} className="border border-slate-200 bg-slate-50 px-2 py-1 text-left">{renderInline(h, `h${i}-${j}`)}</th>)}</tr></thead>
+          <tbody>{rows.map((r, ri) => <tr key={ri}>{r.map((c, j) => <td key={j} className="border border-slate-200 px-2 py-1">{renderInline(c, `c${i}-${ri}-${j}`)}</td>)}</tr>)}</tbody>
+        </table></div>
+      );
+      continue;
+    }
+    const heading = line.match(/^(#{1,3})\s+(.*)$/);
+    if (heading) { out.push(<p key={i} className="font-black text-slate-900 mt-3 mb-1">{renderInline(heading[2], `hd${i}`)}</p>); i++; continue; }
+    if (/^\s*[-*•]\s+/.test(line)) { out.push(<p key={i} className="pl-4 -indent-3 mt-1">• {renderInline(line.replace(/^\s*[-*•]\s+/, ''), `li${i}`)}</p>); i++; continue; }
+    if (/^\s*\d+[.)]\s+/.test(line)) { out.push(<p key={i} className="pl-4 -indent-3 mt-1">{renderInline(line.trim(), `ol${i}`)}</p>); i++; continue; }
+    if (line.trim()) out.push(<p key={i} className={out.length ? 'mt-2' : ''}>{renderInline(line, `p${i}`)}</p>);
+    i++;
+  }
+  return <div>{out}</div>;
+};
 
 const CHAT_MODES: Array<{ id: DoctorChatMode; label: string; hint: string }> = [
   { id: 'standard', label: 'Balanced', hint: 'Multi-turn health guidance' },
@@ -35,7 +76,7 @@ const DoctorAI: React.FC<DoctorAIProps> = ({
   const [mode, setMode] = useState<DoctorChatMode>('standard');
   const [isLoading, setIsLoading] = useState(false);
   const [isListening, setIsListening] = useState(false);
-  const [showLiveModal, setShowLiveModal] = useState(false);
+  const [failedText, setFailedText] = useState<string | null>(null);
   const [inlineNotice, setInlineNotice] = useState<string | null>(null);
   const [userLocation, setUserLocation] = useState<{ lat: number; lng: number } | null>(null);
   const recognitionRef = useRef<any>(null);
@@ -85,7 +126,7 @@ const DoctorAI: React.FC<DoctorAIProps> = ({
 
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRecognition) {
-      setInlineNotice('Speech dictation is unsupported here. Try Live Voice instead.');
+      setInlineNotice('Speech dictation is unsupported here. Type your question instead.');
       return;
     }
 
@@ -111,7 +152,7 @@ const DoctorAI: React.FC<DoctorAIProps> = ({
     };
     recognition.onerror = () => {
       setIsListening(false);
-      setInlineNotice('Could not hear clearly. Try again or use Live Voice.');
+      setInlineNotice('Could not hear clearly. Try again.');
     };
 
     try {
@@ -121,9 +162,10 @@ const DoctorAI: React.FC<DoctorAIProps> = ({
     }
   };
 
-  const handleSend = async (text: string) => {
+  const handleSend = async (text: string, isRetry = false) => {
     if (!text.trim() || isLoading) return;
     setInlineNotice(null);
+    setFailedText(null);
 
     const userMsg: ChatMessage = {
       id: `${Date.now()}_u`,
@@ -133,8 +175,8 @@ const DoctorAI: React.FC<DoctorAIProps> = ({
       mode,
     };
 
-    const nextHistory = [...messages, userMsg];
-    onAppendMessages([userMsg]);
+    const nextHistory = isRetry ? messages : [...messages, userMsg];
+    if (!isRetry) onAppendMessages([userMsg]);
     setInput('');
     setIsLoading(true);
 
@@ -152,35 +194,12 @@ const DoctorAI: React.FC<DoctorAIProps> = ({
       onAppendMessages([assistantMsg]);
     } catch (error) {
       console.error('Chat error', error);
-      const errorMsg: ChatMessage = {
-        id: `${Date.now() + 1}_e`,
-        role: 'assistant',
-        content: 'Sorry, I encountered an error. Please try again.',
-        timestamp: Date.now(),
-        mode,
-      };
-      onAppendMessages([errorMsg]);
+      // Error chat me save nahi hota — sirf retry ke saath notice dikhta hai
+      setFailedText(text.trim());
+      setInlineNotice('Jawab nahi aa paya (connection/server issue). Dobara try karo.');
     } finally {
       setIsLoading(false);
     }
-  };
-
-  const handleSaveLiveTranscript = (userText: string, assistantText: string) => {
-    const baseTime = Date.now();
-    onAppendMessages([
-      {
-        id: `${baseTime}_lu`,
-        role: 'user',
-        content: `🎙️ [Live Voice]: ${userText}`,
-        timestamp: baseTime,
-      },
-      {
-        id: `${baseTime + 1}_la`,
-        role: 'assistant',
-        content: assistantText,
-        timestamp: baseTime + 1,
-      },
-    ]);
   };
 
   const quickPrompts =
@@ -232,12 +251,12 @@ const DoctorAI: React.FC<DoctorAIProps> = ({
 
           <div className="flex items-center space-x-2 shrink-0">
             <button
-              onClick={() => setShowLiveModal(true)}
-              className="px-3 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-black text-[10px] uppercase tracking-wider shadow-md shadow-emerald-600/20 flex items-center space-x-1.5 active:scale-95 transition-all"
-              title="Start Real-Time Voice Call"
+              onClick={() => setInlineNotice('Live Voice abhi available nahi hai. Neeche mic button dabakar bolkar sawal likh sakte ho.')}
+              className="px-3 py-2.5 bg-slate-200 text-slate-500 rounded-xl font-black text-[10px] uppercase tracking-wider flex items-center space-x-1.5 active:scale-95 transition-all"
+              title="Live Voice abhi available nahi hai"
             >
               <span>🎙️</span>
-              <span>Live Voice</span>
+              <span>Live Voice (Jald)</span>
             </button>
 
             {messages.length > 1 && (
@@ -283,9 +302,12 @@ const DoctorAI: React.FC<DoctorAIProps> = ({
         {inlineNotice && (
           <div className="bg-amber-50 border border-amber-200 text-amber-800 px-4 py-2.5 rounded-2xl text-xs font-bold flex items-center justify-between">
             <span>{inlineNotice}</span>
-            <button onClick={() => setInlineNotice(null)} className="ml-2 text-amber-500 font-black">
-              ✕
-            </button>
+            <span className="flex items-center shrink-0">
+              {failedText && (
+                <button onClick={() => handleSend(failedText, true)} className="ml-2 bg-amber-500 text-white px-3 py-1.5 rounded-lg text-[11px] font-black">↻ Retry</button>
+              )}
+              <button onClick={() => { setInlineNotice(null); setFailedText(null); }} className="ml-2 text-amber-500 font-black">✕</button>
+            </span>
           </div>
         )}
 
@@ -301,10 +323,8 @@ const DoctorAI: React.FC<DoctorAIProps> = ({
                   : 'bg-white text-slate-800 rounded-bl-none border border-slate-100'
               }`}
             >
-              {msg.content.split('\n').map((line, i) => (
-                <p key={i} className={i > 0 ? 'mt-2' : ''}>
-                  {line}
-                </p>
+              {msg.role === 'assistant' ? <MarkdownText content={msg.content} /> : msg.content.split('\n').map((line, i) => (
+                <p key={i} className={i > 0 ? 'mt-2' : ''}>{line}</p>
               ))}
 
               {msg.role === 'assistant' && msg.groundingLinks && msg.groundingLinks.length > 0 && (
@@ -449,12 +469,6 @@ const DoctorAI: React.FC<DoctorAIProps> = ({
         </p>
       </div>
 
-      <LiveVoiceModal
-        isOpen={showLiveModal}
-        onClose={() => setShowLiveModal(false)}
-        scanHistory={scanHistory}
-        onSaveTranscript={handleSaveLiveTranscript}
-      />
     </div>
   );
 };

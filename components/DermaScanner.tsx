@@ -25,9 +25,18 @@ const DermaScanner: React.FC<DermaScannerProps> = ({ onBack }) => {
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => setImage(reader.result as string);
-      reader.readAsDataURL(file);
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale); canvas.height = Math.round(img.height * scale);
+        canvas.getContext('2d')?.drawImage(img, 0, 0, canvas.width, canvas.height);
+        setImage(canvas.toDataURL('image/jpeg', 0.82));
+      };
+      img.onerror = () => { const r = new FileReader(); r.onloadend = () => setImage(r.result as string); r.readAsDataURL(file); };
+      img.src = url;
     }
   };
 
@@ -73,6 +82,26 @@ const DermaScanner: React.FC<DermaScannerProps> = ({ onBack }) => {
                  <p className="text-slate-500 font-medium leading-relaxed">{result.description}</p>
             </div>
 
+            <div className="bg-amber-50 border-2 border-amber-300 p-5 rounded-[2rem]">
+                <p className="text-amber-900 font-black text-sm leading-relaxed">⚠️ Ye diagnosis nahi hai. AI sirf photo dekhkar andaza lagata hai — pakki jaankari ke liye skin doctor (dermatologist) ko dikhao, khaas karke agar dard, bukhar, failna ya khoon ho.</p>
+            </div>
+
+            {(result.symptomsObserved?.length > 0 || result.possibleCauses?.length > 0) && (
+            <div className="bg-white p-6 rounded-[2.5rem] shadow-sm border border-slate-100 space-y-5">
+                {result.symptomsObserved?.length > 0 && (<div>
+                  <h3 className="text-xs font-black text-slate-500 uppercase tracking-widest mb-3">Photo me dikhai diya</h3>
+                  <ul className="space-y-2">{result.symptomsObserved.map((s, i) => <li key={i} className="text-slate-700 text-sm font-medium">• {s}</li>)}</ul>
+                </div>)}
+                {result.possibleCauses?.length > 0 && (<div>
+                  <h3 className="text-xs font-black text-slate-500 uppercase tracking-widest mb-3">Sambhav wajah (Possible Causes)</h3>
+                  <ul className="space-y-2">{result.possibleCauses.map((s, i) => <li key={i} className="text-slate-700 text-sm font-medium">• {s}</li>)}</ul>
+                </div>)}
+                <div className="flex flex-wrap gap-2 text-[11px] font-black">
+                  {result.confidence && <span className="bg-slate-100 text-slate-700 px-3 py-1.5 rounded-lg">AI Confidence: {result.confidence}</span>}
+                  <span className="bg-slate-100 text-slate-700 px-3 py-1.5 rounded-lg">{result.isContagious ? '⚠️ Fail sakta hai (contagious ho sakta hai)' : 'Failne wala nahi lagta'}</span>
+                </div>
+            </div>)}
+
             <div className="bg-violet-50 p-6 rounded-[2.5rem] border border-violet-100">
                 <h3 className="text-xs font-black text-violet-400 uppercase tracking-widest mb-4">Treatment Suggestions (OTC)</h3>
                 <div className="flex flex-wrap gap-2">
@@ -101,8 +130,8 @@ const DermaScanner: React.FC<DermaScannerProps> = ({ onBack }) => {
                  <p className="text-slate-800 font-bold text-sm leading-relaxed">{result.whenToSeeDoctor}</p>
             </div>
 
-            <div className="text-[10px] text-slate-400 text-center font-bold uppercase tracking-widest leading-relaxed px-4 pt-4 pb-10">
-                {result.disclaimer}
+            <div className="bg-slate-900 text-white p-5 rounded-[2rem] text-sm font-bold leading-relaxed">
+                {result.disclaimer || 'Ye AI jaankari hai, medical diagnosis nahi. Takleef badhe to doctor ko dikhao.'}
             </div>
          </div>
       </div>

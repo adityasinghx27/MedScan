@@ -20,6 +20,7 @@ const Reminders: React.FC<RemindersProps> = ({ reminders, addReminder, updateRem
   const [time, setTime] = useState('');
   const [foodContext, setFoodContext] = useState<FoodContext>('after_food');
   const [repeat, setRepeat] = useState<RepeatType>('daily');
+  const [customDays, setCustomDays] = useState<number[]>([]);
   const [soundType, setSoundType] = useState<SoundType>('ringtone');
   const [voiceTone, setVoiceTone] = useState<VoiceTone>('normal');
   const [voiceGender, setVoiceGender] = useState<VoiceGender>('female');
@@ -181,7 +182,7 @@ const Reminders: React.FC<RemindersProps> = ({ reminders, addReminder, updateRem
       setDose(r.dose);
       setTime(r.time);
       setFoodContext(r.foodContext);
-      setRepeat(r.repeat);
+      setRepeat(r.repeat); setCustomDays(r.customDays || []);
       setSoundType(r.soundType);
       setVoiceTone(r.voiceTone || 'normal');
       setVoiceGender(r.voiceGender || 'female');
@@ -195,7 +196,7 @@ const Reminders: React.FC<RemindersProps> = ({ reminders, addReminder, updateRem
       setSoundType('ringtone'); 
       setVoiceTone('normal');
       setVoiceGender('female');
-      setFoodContext('after_food');
+      setFoodContext('after_food'); setRepeat('daily'); setCustomDays([]);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -209,7 +210,7 @@ const Reminders: React.FC<RemindersProps> = ({ reminders, addReminder, updateRem
         time, 
         foodContext, 
         repeat, 
-        customDays: [], 
+        customDays: repeat === 'custom' ? customDays : [], 
         soundType, 
         customSoundData,
         voiceTone: soundType === 'voice' ? voiceTone : undefined, 
@@ -251,7 +252,7 @@ const Reminders: React.FC<RemindersProps> = ({ reminders, addReminder, updateRem
           <div className="w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center text-xl shrink-0">🔔</div>
           <div>
             <p className="font-bold mb-2">Enable Notifications</p>
-            <p className="text-xs">Allow MediIQ to send alerts even when the app is in the background for reliable alarms.</p>
+            <p className="text-xs">Notification allow karo taaki app background me ho tab bhi alert aaye. Sach ye hai: app poori tarah band karne par web alarm phone ke alarm jaisa guarantee nahi de sakta — app ko background me rehne do.</p>
             <button onClick={onRequestNotificationPermission} className="mt-3 bg-blue-500 text-white text-xs font-bold px-4 py-2 rounded-xl hover:bg-blue-600 transition-colors active:scale-95">
               Allow Notifications
             </button>
@@ -293,6 +294,22 @@ const Reminders: React.FC<RemindersProps> = ({ reminders, addReminder, updateRem
                         <option value="any">Anytime 🤷</option>
                     </select>
                 </div>
+            </div>
+
+            <div className="space-y-3">
+                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Repeat / Kitne din me</label>
+                <div className="grid grid-cols-3 gap-2.5">
+                  {([['daily','Roz / Daily'],['alternate','Ek din chhodkar'],['custom','Chune din']] as [RepeatType,string][]).map(([v,label]) => (
+                    <button key={v} type="button" onClick={() => setRepeat(v)} className={`py-3.5 text-[10px] font-black rounded-2xl border transition-all uppercase tracking-wide active:scale-95 ${repeat === v ? 'bg-teal-600 border-teal-600 text-white shadow-lg' : 'border-slate-100 text-slate-500 bg-slate-50'}`}>{label}</button>
+                  ))}
+                </div>
+                {repeat === 'custom' && (
+                  <div className="flex gap-1.5">
+                    {['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map((d, i) => (
+                      <button key={d} type="button" onClick={() => setCustomDays((prev) => prev.includes(i) ? prev.filter((x) => x !== i) : [...prev, i])} className={`flex-1 py-2.5 text-[10px] font-black rounded-xl border ${customDays.includes(i) ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50 text-slate-500 border-slate-100'}`}>{d}</button>
+                    ))}
+                  </div>
+                )}
             </div>
 
             <div className="space-y-4">

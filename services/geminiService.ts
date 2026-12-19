@@ -15,7 +15,7 @@ const ensureOnline = () => {
   }
 };
 
-const postJson = async <T>(url: string, body: unknown): Promise<T> => {
+const postJson = async <T>(url: string, body: unknown, signal?: AbortSignal): Promise<T> => {
   ensureOnline();
 
   let response: Response;
@@ -24,8 +24,10 @@ const postJson = async <T>(url: string, body: unknown): Promise<T> => {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
+      signal,
     });
-  } catch {
+  } catch (e: any) {
+    if (e?.name === "AbortError") throw e;
     throw new Error("Network Error. Please check your internet connection.");
   }
 
@@ -39,12 +41,13 @@ const postJson = async <T>(url: string, body: unknown): Promise<T> => {
 
 export const analyzeMedicineImage = async (
   base64Images: string[],
-  profile: PatientProfile
+  profile: PatientProfile,
+  signal?: AbortSignal
 ): Promise<MedicineData> => {
   const result = await postJson<{ data: MedicineData }>("/api/gemini/analyze-medicine", {
     base64Images,
     profile,
-  });
+  }, signal);
   return result.data;
 };
 
@@ -69,15 +72,18 @@ export const analyzeTextQuery = async (
   };
 };
 
+export interface DietPrefs { foodType?: string; allergy?: string }
 export const generateDietPlan = async (
   medicineName: string,
   uses: string[],
-  profile: PatientProfile
+  profile: PatientProfile,
+  dietPrefs?: DietPrefs
 ): Promise<DietPlan> => {
   const result = await postJson<{ data: DietPlan }>("/api/gemini/diet-plan", {
     medicineName,
     uses,
     profile,
+    dietPrefs,
   });
   return result.data;
 };
@@ -117,33 +123,28 @@ export const getDoctorAIResponse = async (
   mode: DoctorChatMode = "standard",
   location?: { lat: number; lng: number } | null
 ): Promise<TextAnalysisResult> => {
-  try {
-    const result = await postJson<TextAnalysisResult>("/api/gemini/doctor-chat", {
-      history,
-      scanHistory,
-      mode,
-      location,
-    });
-    return {
-      text: result.text,
-      groundingLinks: result.groundingLinks || [],
-    };
-  } catch (error: any) {
-    console.error("Doctor AI Error:", error);
-    if (error.message?.includes("API Key is missing")) {
-      return { text: error.message, groundingLinks: [] };
-    }
-    if (error.message?.includes("API Key") || error.message?.includes("403")) {
-      return { text: "Invalid API Key. Please check the server key configuration.", groundingLinks: [] };
-    }
-    if (error.message?.includes("offline")) {
-      return { text: "I cannot check online resources right now. Please connect to the internet.", groundingLinks: [] };
-    }
-    if (error.message?.includes("429") || error.message?.includes("Quota")) {
-      return { text: "I am busy right now. Please try again later (Quota Exceeded).", groundingLinks: [] };
-    }
-    return { text: "I cannot answer right now due to a connection issue.", groundingLinks: [] };
+  // Trim history so long chats never hit server limits (30 msgs / 20k chars):
+  // keep last 20 real messages, cap each, cap total. Old error texts dropped.
+  const clean = history.filter(
+    (m) => m.content && !/connection issue|encountered an error/i.test(m.content)
+  );
+  let trimmed = clean.slice(-20).map((m) => ({
+    ...m,
+    content: m.content.slice(0, 2000),
+  }));
+  let total = trimmed.reduce((a, m) => a + m.content.length, 0);
+  while (trimmed.length > 2 && total > 16000) {
+    total -= trimmed[0].content.length;
+    trimmed = trimmed.slice(1);
   }
+  const result = await postJson<TextAnalysisResult>("/api/gemini/doctor-chat", {
+    history: trimmed,
+    scanHistory: scanHistory?.slice(-5),
+    mode,
+    location,
+  });
+  if (!result.text) throw new Error("Empty response. Please try again.");
+  return { text: result.text, groundingLinks: result.groundingLinks || [] };
 };
 
 export const askMapsPharmacyAssistant = async (

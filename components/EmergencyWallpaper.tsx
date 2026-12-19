@@ -107,14 +107,31 @@ const EmergencyWallpaper: React.FC<EmergencyWallpaperProps> = ({ onBack, userDis
         ctx.fillText(emergencyNumber, 540, yPos + 80);
 
         if (bloodGroup) {
-            yPos += 180;
+            yPos += 150;
             ctx.fillStyle = '#94a3b8';
             ctx.font = '40px "Plus Jakarta Sans", sans-serif';
             ctx.fillText('Blood Group', 540, yPos);
-            
             ctx.fillStyle = '#ffffff';
             ctx.font = 'bold 60px "Plus Jakarta Sans", sans-serif';
             ctx.fillText(bloodGroup.toUpperCase(), 540, yPos + 60);
+            yPos += 60;
+        }
+
+        if (allergies.trim()) {
+            yPos += 110;
+            ctx.fillStyle = '#fbbf24';
+            ctx.font = 'bold 42px "Plus Jakarta Sans", sans-serif';
+            ctx.fillText('⚠️ ALLERGY / BIMARI', 540, yPos);
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 48px "Plus Jakarta Sans", sans-serif';
+            // Wrap readable text (bina QR scan kiye padh sakein)
+            const words = allergies.trim().split(/\s+/);
+            let line = '';
+            for (const w of words) {
+              if ((line + ' ' + w).trim().length > 28) { yPos += 58; ctx.fillText(line.trim(), 540, yPos); line = w; }
+              else line += ' ' + w;
+            }
+            if (line.trim()) { yPos += 58; ctx.fillText(line.trim(), 540, yPos); }
         }
 
         // 7. Footer

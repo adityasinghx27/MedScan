@@ -33,6 +33,9 @@ const MedicineResult: React.FC<MedicineResultProps> = ({
   const [loadingDiet, setLoadingDiet] = useState(false);
   const [dietPlan, setDietPlan] = useState<DietPlan | null>(null);
   const [showDietView, setShowDietView] = useState(false);
+  const [showDietPrefs, setShowDietPrefs] = useState(false);
+  const [dietFoodType, setDietFoodType] = useState('veg');
+  const [dietAllergy, setDietAllergy] = useState('');
   
   const timeline = data?.effectTimeline || { onset: 'N/A', peak: 'N/A', duration: 'N/A' };
   const interaction = data?.interactionAnalysis;
@@ -47,7 +50,76 @@ const MedicineResult: React.FC<MedicineResultProps> = ({
   }, [data]);
 
   const handleDownloadReport = () => {
-      window.print();
+      try {
+        const lines: string[] = [
+          'MediIQ - Medicine Safety Report', '',
+          `Medicine: ${data.name}`,
+          medsList.length ? `Found: ${medsList.join(', ')}` : '',
+          `Risk: ${data.riskScore}${data.riskReason ? ' - ' + data.riskReason : ''}`,
+          data.safetyRating != null ? `Safety rating: ${data.safetyRating}/10` : '',
+          '', 'Description:', data.description || '',
+          '', 'Simple explanation:', data.simpleExplanation || '',
+          '', 'Uses:', ...(data.uses || []).map((u) => '- ' + u),
+          '', 'Dosage (aam jaankari):', data.dosage || '',
+          '', 'Side effects:', ...(data.sideEffects || []).map((u) => '- ' + u),
+          '', 'Warnings:', data.warnings || '', data.keyWarning || '', data.criticalWarning || '',
+          '', 'Who should avoid:', ...(data.whoShouldAvoid || []).map((u) => '- ' + u),
+          data.pregnancyWarning ? `Pregnancy: ${data.pregnancyWarning}` : '',
+          data.breastfeedingWarning ? `Breastfeeding: ${data.breastfeedingWarning}` : '',
+          data.ageAdvice ? `Age advice: ${data.ageAdvice}` : '',
+          interaction ? `Interaction (${interaction.severity}): ${interaction.summary} ${interaction.advice}` : '',
+          '', 'Food guidance:', data.foodGuidance || '',
+          alternatives.length ? `Alternatives: ${alternatives.join(', ')}` : '',
+          '', 'Disclaimer: AI jaankari hai, doctor ki salah nahi. Dawaai badalne se pehle doctor se poochho.',
+        ].filter((l) => l !== '');
+        // Wrap + paginate
+        const wrapped: string[] = [];
+        for (const line of lines) {
+          const clean = line.replace(/[^\x20-\x7E]/g, '');
+          if (clean.length <= 92) { wrapped.push(clean); continue; }
+          let rest = clean;
+          while (rest.length > 92) { let cut = rest.lastIndexOf(' ', 92); if (cut < 40) cut = 92; wrapped.push(rest.slice(0, cut)); rest = rest.slice(cut).trim(); }
+          if (rest) wrapped.push(rest);
+        }
+        const perPage = 46;
+        const pages: string[][] = [];
+        for (let i = 0; i < wrapped.length; i += perPage) pages.push(wrapped.slice(i, i + perPage));
+        const esc = (t: string) => t.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
+        const objects: string[] = [];
+        const pageIds: number[] = [];
+        // 1 catalog, 2 pages, 3 font; then per page: page obj + content obj
+        pages.forEach((pageLines, idx) => {
+          const contentId = 4 + idx * 2 + 1;
+          pageIds.push(4 + idx * 2);
+          const stream = 'BT /F1 11 Tf 50 790 Td 15 TL ' + pageLines.map((l) => `(${esc(l)}) Tj T*`).join(' ') + ' ET';
+          objects[4 + idx * 2] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents ${contentId} 0 R /Resources << /Font << /F1 3 0 R >> >> >>`;
+          objects[contentId] = `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`;
+        });
+        objects[1] = '<< /Type /Catalog /Pages 2 0 R >>';
+        objects[2] = `<< /Type /Pages /Kids [${pageIds.map((id) => id + ' 0 R').join(' ')}] /Count ${pages.length} >>`;
+        objects[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>';
+        let pdf = '%PDF-1.4\n';
+        const offsets: number[] = [];
+        const maxId = 3 + pages.length * 2;
+        for (let id = 1; id <= maxId; id++) {
+          offsets[id] = pdf.length;
+          pdf += `${id} 0 obj\n${objects[id]}\nendobj\n`;
+        }
+        const xrefPos = pdf.length;
+        pdf += `xref\n0 ${maxId + 1}\n0000000000 65535 f \n`;
+        for (let id = 1; id <= maxId; id++) pdf += `${String(offsets[id]).padStart(10, '0')} 00000 n \n`;
+        pdf += `trailer\n<< /Size ${maxId + 1} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF`;
+        const blob = new Blob([pdf], { type: 'application/pdf' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `MediIQ-${(data.name || 'medicine').replace(/[^a-z0-9]+/gi, '-')}-report.pdf`;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+        setActionNotice('Report PDF download ho gayi ✓');
+      } catch {
+        window.print();
+      }
   };
 
   const handleQuickReminder = () => {
@@ -93,14 +165,16 @@ const MedicineResult: React.FC<MedicineResultProps> = ({
   };
 
   const handleGenerateDiet = async () => {
+      setShowDietPrefs(false);
       setActionNotice(null);
       setLoadingDiet(true);
       setShowDietView(true);
       try {
           const plan = await generateDietPlan(
-              data.name, 
-              data.uses, 
-              profile || { ageGroup: 'adult', gender: 'male', isPregnant: false, isBreastfeeding: false, language: 'english' }
+              data.name,
+              data.uses,
+              profile || { ageGroup: 'adult', gender: 'male', isPregnant: false, isBreastfeeding: false, language: 'english' },
+              { foodType: dietFoodType, allergy: dietAllergy.trim() }
           );
           setDietPlan(plan);
       } catch {
@@ -150,17 +224,20 @@ const MedicineResult: React.FC<MedicineResultProps> = ({
                           <div className="bg-rose-50 p-5 rounded-3xl border border-rose-100">
                               <h4 className="text-[10px] font-black text-rose-500 uppercase tracking-widest mb-3">🚫 Avoid</h4>
                               <ul className="text-sm font-bold text-slate-700 space-y-1">
-                                  {dietPlan.avoidList.slice(0, 4).map((item, i) => <li key={i}>• {item}</li>)}
+                                  {dietPlan.avoidList.map((item, i) => <li key={i}>• {item}</li>)}
                               </ul>
                           </div>
                           <div className="bg-emerald-50 p-5 rounded-3xl border border-emerald-100">
                               <h4 className="text-[10px] font-black text-emerald-600 uppercase tracking-widest mb-3">✅ Include</h4>
                               <ul className="text-sm font-bold text-slate-700 space-y-1">
-                                  {dietPlan.includeList.slice(0, 4).map((item, i) => <li key={i}>• {item}</li>)}
+                                  {dietPlan.includeList.map((item, i) => <li key={i}>• {item}</li>)}
                               </ul>
                           </div>
                       </div>
 
+                      <div className="bg-amber-50 border-2 border-amber-300 p-4 rounded-2xl">
+                          <p className="text-amber-900 font-bold text-sm leading-relaxed">⚠️ Ye aam jaankari hai, doctor ki salah nahi. Diabetes, kidney, pregnancy ya koi bimari ho to diet badalne se pehle doctor/dietitian se poochho.</p>
+                      </div>
                       <div className="space-y-4">
                           {dietPlan.days.map((day, idx) => (
                               <div key={idx} className="bg-white p-6 rounded-[2rem] shadow-sm border border-slate-100">
@@ -181,6 +258,10 @@ const MedicineResult: React.FC<MedicineResultProps> = ({
                                           <span className="w-6 shrink-0 text-slate-400">🍛</span>
                                           <div className="font-bold text-slate-700"><span className="text-[10px] text-slate-400 uppercase font-black block">Lunch</span>{day.lunch}</div>
                                       </div>
+                                      {day.snack && (<div className="flex items-start">
+                                          <span className="w-6 shrink-0 text-slate-400">🍪</span>
+                                          <div className="font-bold text-slate-700"><span className="text-[10px] text-slate-400 uppercase font-black block">Snack (Shaam)</span>{day.snack}</div>
+                                      </div>)}
                                       <div className="flex items-start">
                                           <span className="w-6 shrink-0 text-slate-400">🥣</span>
                                           <div className="font-bold text-slate-700"><span className="text-[10px] text-slate-400 uppercase font-black block">Dinner</span>{day.dinner}</div>
@@ -306,6 +387,37 @@ const MedicineResult: React.FC<MedicineResultProps> = ({
                 </div>
              </section>
 
+             {(overdoseWarning || data.criticalWarning) && (
+                <section className="bg-rose-600 text-white p-6 rounded-[2rem] shadow-lg">
+                    <h3 className="text-xs font-black uppercase tracking-widest mb-2">🚨 Overdose / Critical Warning</h3>
+                    <p className="text-sm font-bold leading-relaxed">{data.criticalWarning || data.riskReason || data.keyWarning || 'Zyada dose ka khatra ho sakta hai.'}</p>
+                    <p className="text-xs font-bold mt-2 text-rose-100">Zyada dawaai le li ho ya tabiyat bigde to turant najdeeki hospital / emergency me jao.</p>
+                </section>
+             )}
+
+             <section className="bg-white p-6 rounded-[2rem] shadow-sm border border-slate-100 space-y-5">
+                <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest">Poori Jaankari</h3>
+                {data.uses?.length > 0 && (<div><h4 className="text-[11px] font-black text-teal-700 uppercase tracking-wider mb-2">Kis kaam aati hai (Uses)</h4><ul className="space-y-1.5">{data.uses.map((u, i) => <li key={i} className="text-sm font-medium text-slate-700">• {u}</li>)}</ul></div>)}
+                {data.dosage && (<div><h4 className="text-[11px] font-black text-teal-700 uppercase tracking-wider mb-2">Dose (aam jaankari, doctor ki salah pehle)</h4><p className="text-sm font-medium text-slate-700 leading-relaxed">{data.dosage}</p></div>)}
+                {data.sideEffects?.length > 0 && (<div><h4 className="text-[11px] font-black text-amber-600 uppercase tracking-wider mb-2">Side Effects</h4><ul className="space-y-1.5">{data.sideEffects.map((u, i) => <li key={i} className="text-sm font-medium text-slate-700">• {u}</li>)}</ul></div>)}
+                {data.whoShouldAvoid?.length > 0 && (<div><h4 className="text-[11px] font-black text-rose-600 uppercase tracking-wider mb-2">Kisey nahi leni chahiye</h4><ul className="space-y-1.5">{data.whoShouldAvoid.map((u, i) => <li key={i} className="text-sm font-medium text-slate-700">• {u}</li>)}</ul></div>)}
+                {data.keyWarning && <p className="text-sm font-bold text-rose-700 bg-rose-50 border border-rose-100 rounded-xl p-3">⚠️ {data.keyWarning}</p>}
+                {data.riskReason && <p className="text-sm font-medium text-slate-700"><strong>Risk kyun {data.riskScore} hai:</strong> {data.riskReason}</p>}
+                {data.pregnancyWarning && <p className="text-sm font-medium text-slate-700"><strong>🤰 Pregnancy:</strong> {data.pregnancyWarning}</p>}
+                {data.breastfeedingWarning && <p className="text-sm font-medium text-slate-700"><strong>🤱 Breastfeeding:</strong> {data.breastfeedingWarning}</p>}
+                {data.ageAdvice && <p className="text-sm font-medium text-slate-700"><strong>Umar ke hisaab se:</strong> {data.ageAdvice}</p>}
+                {interaction && (<div className="bg-amber-50 border border-amber-200 rounded-xl p-4"><h4 className="text-[11px] font-black text-amber-700 uppercase tracking-wider mb-1">Dusri dawaai ke saath ({interaction.severity})</h4><p className="text-sm font-medium text-slate-700">{interaction.summary}</p><p className="text-sm font-bold text-slate-800 mt-1">{interaction.advice}</p></div>)}
+                {data.foodGuidance && <p className="text-sm font-medium text-slate-700"><strong>Khane ke saath:</strong> {data.foodGuidance}</p>}
+                {data.lifestyleWarnings && (<div className="flex flex-wrap gap-2 text-[11px] font-black">
+                    <span className={`px-3 py-1.5 rounded-lg ${data.lifestyleWarnings.alcohol ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-600'}`}>🍺 Alcohol: {data.lifestyleWarnings.alcohol ? 'Mana hai' : 'Theek'}</span>
+                    <span className={`px-3 py-1.5 rounded-lg ${data.lifestyleWarnings.driving ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-600'}`}>🚗 Driving: {data.lifestyleWarnings.driving ? 'Savdhaan' : 'Theek'}</span>
+                    <span className={`px-3 py-1.5 rounded-lg ${data.lifestyleWarnings.sleep ? 'bg-amber-100 text-amber-700' : 'bg-slate-100 text-slate-600'}`}>😴 Neend: {data.lifestyleWarnings.sleep ? 'Aa sakti hai' : 'Asar nahi'}</span>
+                    {data.safetyRating != null && <span className="px-3 py-1.5 rounded-lg bg-teal-50 text-teal-700">Safety: {data.safetyRating}/10</span>}
+                </div>)}
+                {data.commonQuestions?.length > 0 && (<div className="space-y-3"><h4 className="text-[11px] font-black text-teal-700 uppercase tracking-wider">Aam Sawal</h4>{data.commonQuestions.map((q, i) => (<div key={i}><p className="text-sm font-black text-slate-800">{q.question}</p><p className="text-sm font-medium text-slate-600">{q.answer}</p></div>))}</div>)}
+                <p className="text-[11px] font-bold text-slate-500 border-t border-slate-100 pt-3">Ye AI jaankari hai, doctor ki salah nahi. Dawaai shuru/band/badlane se pehle doctor se poochho.</p>
+             </section>
+
              {alternatives.length > 0 && (
                 <section className="bg-white p-6 rounded-[2rem] shadow-sm border border-slate-100 animate-fade-in">
                     <div className="flex items-center justify-between mb-4">
@@ -340,8 +452,20 @@ const MedicineResult: React.FC<MedicineResultProps> = ({
                     </button>
                 )}
 
+                {showDietPrefs && (
+                  <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-5 space-y-4 text-left">
+                    <p className="text-sm font-black text-slate-800">Diet plan se pehle batao:</p>
+                    <div className="grid grid-cols-3 gap-2">
+                      {[['veg','Veg 🥦'],['eggetarian','Anda chalega 🥚'],['non-veg','Non-Veg 🍗']].map(([v,label]) => (
+                        <button key={v} onClick={() => setDietFoodType(v)} className={`py-3 rounded-xl text-[11px] font-black border ${dietFoodType === v ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-600 border-slate-200'}`}>{label}</button>
+                      ))}
+                    </div>
+                    <input value={dietAllergy} onChange={(e) => setDietAllergy(e.target.value)} placeholder="Allergy / jo nahi kha sakte (e.g. peanut, doodh)" className="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 text-sm font-bold text-slate-800 outline-none focus:ring-2 focus:ring-emerald-500" />
+                    <button onClick={handleGenerateDiet} className="w-full bg-emerald-600 text-white py-4 rounded-xl font-black text-xs uppercase tracking-widest active:scale-95">Diet Plan Banao</button>
+                  </div>
+                )}
                 {/* DIET PLAN BUTTON */}
-                <button onClick={handleGenerateDiet} className="w-full bg-gradient-to-r from-emerald-500 to-teal-500 text-white py-5 rounded-2xl font-black text-xs uppercase tracking-widest shadow-lg shadow-emerald-200 flex items-center justify-center border border-white/20 active:scale-95 transition-transform relative overflow-hidden group">
+                <button onClick={() => setShowDietPrefs(!showDietPrefs)} className="w-full bg-gradient-to-r from-emerald-500 to-teal-500 text-white py-5 rounded-2xl font-black text-xs uppercase tracking-widest shadow-lg shadow-emerald-200 flex items-center justify-center border border-white/20 active:scale-95 transition-transform relative overflow-hidden group">
                     <div className="absolute inset-0 bg-white/20 translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-700"></div>
                     <span className="mr-2 text-base">🥗</span> 
                     Get 7-Day Diet Plan

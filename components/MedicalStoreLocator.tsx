@@ -260,7 +260,8 @@ const LocatorInner: React.FC<{
         const { places } = await placesLib.Place.searchNearby(request);
         let processed = await mapRawPlaces(places || [], center);
 
-        if (tab === 'open_now') {
+        if (tab === 'open_now' || tab === 'emergency') {
+          // 24/7 & Hospitals: sirf abhi khule hue dikhao (band dukaan emergency me kaam ki nahi)
           processed = processed.filter((p) => p.isOpenNow === true);
         }
 
@@ -485,7 +486,7 @@ const LocatorInner: React.FC<{
 
         {!hasUserFix && !locating && (
           <p className="text-[11px] font-bold text-slate-600">
-            Location permission not granted — showing default city center. Search your area above!
+            Location permission nahi mili — ye New Delhi ka default area hai, tumhari location nahi. Upar apna area/PIN search karo!
           </p>
         )}
       </div>
@@ -505,7 +506,7 @@ const LocatorInner: React.FC<{
             style={{ width: '100%', height: '100%' }}
           >
             {/* Current User Position Marker */}
-            <AdvancedMarker position={userCenter} title="Your Location">
+            <AdvancedMarker position={userCenter} title={hasUserFix ? "Your Location" : "Default area: New Delhi (not your location)"}>
               <div className="w-4 h-4 bg-blue-600 border-2 border-white rounded-full shadow-lg ring-4 ring-blue-500/30" />
             </AdvancedMarker>
 
@@ -806,6 +807,8 @@ const KeylessStoreFinder: React.FC<{ initialMedicineName?: string | null }> = ({
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
   const [query, setQuery] = useState('');
+  const [only247, setOnly247] = useState(false);
+  const [mapLoaded, setMapLoaded] = useState(false);
 
   const loadStores = useCallback(async (c: { lat: number; lng: number }) => {
     setLoading(true);
@@ -815,13 +818,18 @@ const KeylessStoreFinder: React.FC<{ initialMedicineName?: string | null }> = ({
       for (const endpoint of [
         'https://overpass-api.de/api/interpreter',
         'https://overpass.kumi.systems/api/interpreter',
+        'https://overpass.nchc.org.tw/api/interpreter',
+        'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
       ]) {
         try {
+          const ctrl = new AbortController();
+          const timer = setTimeout(() => ctrl.abort(), 12000);
           const res = await fetch(endpoint, {
             method: 'POST',
             body: `data=${encodeURIComponent(q)}`,
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          });
+            signal: ctrl.signal,
+          }).finally(() => clearTimeout(timer));
           if (!res.ok) continue;
           const parsed = await res.json().catch(() => null);
           if (parsed?.elements) { data = parsed; break; }
@@ -878,7 +886,7 @@ const KeylessStoreFinder: React.FC<{ initialMedicineName?: string | null }> = ({
         void loadStores(c);
       },
       () => {
-        setNotice('Location permission was not granted, so this shows a default city area. Search your area below, or open Google Maps.');
+        setNotice('Location permission nahi mili — neeche New Delhi ka default area dikh raha hai, ye tumhari location NAHI hai. Apna area/PIN upar search karo.');
         void loadStores(DEFAULT_CENTER);
       },
       { timeout: 6000, maximumAge: 60000 }
@@ -937,9 +945,17 @@ const KeylessStoreFinder: React.FC<{ initialMedicineName?: string | null }> = ({
         </div>
         <p className="text-[11px] font-bold text-slate-600">
           {hasFix
-            ? 'Showing pharmacies mapped on OpenStreetMap near you.'
-            : 'Showing pharmacies mapped on OpenStreetMap. Allow location for stores near you.'}
+            ? 'Tumhare aas-paas ki dukaanen (OpenStreetMap data).'
+            : '⚠️ Ye New Delhi ka default area hai — tumhari location nahi. Location allow karo ya apna area search karo.'}
         </p>
+        <div className="flex gap-2">
+          <button onClick={() => setOnly247(!only247)} className={`px-3.5 py-2 rounded-xl text-[11px] font-black uppercase tracking-wide border ${only247 ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200'}`}>
+            Sirf 24/7 wali {only247 ? '✓' : ''}
+          </button>
+          <button onClick={() => void loadStores(center)} disabled={loading} className="px-3.5 py-2 rounded-xl text-[11px] font-black uppercase tracking-wide bg-teal-50 border border-teal-200 text-teal-800 disabled:opacity-50">
+            ↻ List Dobara Load Karo
+          </button>
+        </div>
       </div>
 
       <div className="bg-white rounded-3xl overflow-hidden shadow-md border border-slate-200">
@@ -948,7 +964,11 @@ const KeylessStoreFinder: React.FC<{ initialMedicineName?: string | null }> = ({
           src={osmEmbed}
           className="w-full h-[320px] border-0 block"
           loading="lazy"
+          onLoad={() => setMapLoaded(true)}
         />
+        {!mapLoaded && (
+          <p className="p-3 text-[11px] font-bold text-slate-500">Map load ho raha hai… agar safed/khaali dikhe to neeche Google Maps wala button use karo, wo hamesha chalta hai.</p>
+        )}
       </div>
 
       <a
@@ -994,13 +1014,19 @@ const KeylessStoreFinder: React.FC<{ initialMedicineName?: string | null }> = ({
           </div>
         )}
         {!loading && stores.length === 0 && (
-          <div className="bg-white p-8 rounded-3xl text-center border border-slate-100">
+          <div className="bg-white p-8 rounded-3xl text-center border border-slate-100 space-y-3">
             <p className="text-sm font-bold text-slate-600">
-              No mapped pharmacies here yet. Try searching your area above, or use Google Maps.
+              Yahan ki dukaan list load nahi hui. Dobara try karo, apna area search karo, ya Google Maps use karo.
             </p>
+            <button onClick={() => void loadStores(center)} className="px-4 py-2.5 bg-teal-600 text-white rounded-xl text-xs font-black uppercase tracking-wider">↻ Retry</button>
           </div>
         )}
-        {stores.map((store) => (
+        {only247 && !loading && stores.filter((s) => /24\/7|00:00\s*-\s*24:00|24 hours/i.test(s.openingHours || '')).length === 0 && stores.length > 0 && (
+          <div className="bg-amber-50 border border-amber-200 p-4 rounded-2xl text-xs font-bold text-amber-900">
+            In dukaanon ke time me koi pakki 24/7 nahi mili (jinka time likha hi nahi, wo is filter me nahi aati). Upar "24/7 chemist" Google Maps button se dekho.
+          </div>
+        )}
+        {stores.filter((s) => !only247 || /24\/7|00:00\s*-\s*24:00|24 hours/i.test(s.openingHours || '')).map((store) => (
           <div key={store.id} className="bg-white p-4 rounded-3xl border border-slate-100 shadow-sm">
             <div className="flex items-start justify-between gap-2">
               <div>
