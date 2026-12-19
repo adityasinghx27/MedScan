@@ -161,6 +161,7 @@ export enum AppView {
   EMERGENCY = 'EMERGENCY',
   DERMA = 'DERMA',
   SEARCH = 'SEARCH',
+  TOOLS = 'TOOLS',
   PHARMACIES = 'PHARMACIES'
 }
 
@@ -192,3 +193,8 @@ export interface ChatMessage {
   mode?: DoctorChatMode;
   groundingLinks?: GroundingLink[];
 }
+
+export interface InteractionCheckResult { severity:'Safe'|'Warning'|'Dangerous'|'Unknown'; summary:string; pairs:{medicines:string;risk:string;advice:string}[]; advice:string; disclaimer:string; }
+export interface GenericInfo { medicineName:string; genericName:string; strength:string; cheaperOptions:string[]; janAushadhi:string; caution:string; disclaimer:string; }
+export interface DocumentExplanation { title:string; summary:string; items:{heading:string;detail:string;flag?:string}[]; questionsForDoctor:string[]; disclaimer:string; }
+export interface DiaryEntry { id:string; date:string; waterGlasses?:number; bpSystolic?:number; bpDiastolic?:number; sugarMgDl?:number; note?:string; createdAt:number; }

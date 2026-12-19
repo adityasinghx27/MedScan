@@ -12,6 +12,7 @@ interface MedicineResultProps {
   onAddReminder?: (rem: Reminder) => void;
   onAddToCabinet: (item: CabinetItem) => void;
   onFindNearby?: (medicineName: string) => void;
+  onOpenTools?: (tab: 'interaction'|'generic', medicine: string) => void;
 }
 
 const MedicineResult: React.FC<MedicineResultProps> = ({ 
@@ -22,7 +23,8 @@ const MedicineResult: React.FC<MedicineResultProps> = ({
     onClose,
     onAddReminder,
     onAddToCabinet,
-    onFindNearby
+    onFindNearby,
+    onOpenTools
 }) => {
   const [useEli5, setUseEli5] = useState(false);
   const [expiryDate, setExpiryDate] = useState<string>('');
@@ -421,8 +423,8 @@ const MedicineResult: React.FC<MedicineResultProps> = ({
              {alternatives.length > 0 && (
                 <section className="bg-white p-6 rounded-[2rem] shadow-sm border border-slate-100 animate-fade-in">
                     <div className="flex items-center justify-between mb-4">
-                        <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest">Potential Alternatives</h3>
-                        <span className="text-[8px] font-black bg-blue-50 text-blue-500 px-2 py-0.5 rounded-md uppercase">Medical Reference</span>
+                        <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest">Saste / dusre vikalp</h3>
+                        <span className="text-[8px] font-black bg-blue-50 text-blue-500 px-2 py-0.5 rounded-md uppercase">Jaankari</span>
                     </div>
                     <div className="flex flex-wrap gap-2.5">
                         {alternatives.map((alt, i) => (
@@ -433,7 +435,7 @@ const MedicineResult: React.FC<MedicineResultProps> = ({
                         ))}
                     </div>
                     <p className="mt-4 text-[9px] text-slate-400 font-bold leading-relaxed italic border-t border-slate-50 pt-3">
-                        * Note: These are common substitutes. Never switch medications without consulting your prescribing doctor.
+                        * Note: Bina doctor/pharmacist se poochhe dawaai kabhi mat badlo. Salt aur strength same hona chahiye.
                     </p>
                 </section>
              )}
@@ -445,10 +447,16 @@ const MedicineResult: React.FC<MedicineResultProps> = ({
                     </div>
                 )}
 
+                {onOpenTools && (
+                    <div className="grid grid-cols-2 gap-3">
+                      <button onClick={() => onOpenTools('generic', data.name)} className="bg-slate-900 text-white py-4 rounded-2xl font-black text-xs active:scale-95">💸 Sasti generic dekho</button>
+                      <button onClick={() => onOpenTools('interaction', data.name)} className="bg-amber-500 text-white py-4 rounded-2xl font-black text-xs active:scale-95">⚖️ Dusri dawaai ke saath?</button>
+                    </div>
+                )}
                 {onFindNearby && (
                     <button onClick={() => onFindNearby(data.name)} className="w-full bg-teal-600 hover:bg-teal-500 text-white py-5 rounded-2xl font-black text-xs uppercase tracking-widest shadow-lg shadow-teal-600/20 flex items-center justify-center active:scale-95 transition-transform">
                         <span className="mr-2 text-base">🏥</span>
-                        Find at Nearby Medical Store
+                        Paas ki dukaan me dhundho
                     </button>
                 )}
 

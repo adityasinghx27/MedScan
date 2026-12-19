@@ -438,7 +438,7 @@ const LocatorInner: React.FC<{
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && runTextSearch(searchQuery)}
-            placeholder="Search area, pin code, or store name..."
+            placeholder="Area, PIN code ya dukaan ka naam likho..."
             className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm font-bold text-slate-800 outline-none focus:ring-2 focus:ring-teal-500"
           />
           <button
@@ -611,7 +611,7 @@ const LocatorInner: React.FC<{
             value={aiQuery}
             onChange={(e) => setAiQuery(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && handleAskMapsAI()}
-            placeholder="e.g. Which pharmacy is open late near me?"
+            placeholder="Jaise: paas me der raat khuli dukaan kaun si hai?"
             className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500"
           />
           <button
@@ -703,10 +703,10 @@ const LocatorInner: React.FC<{
 
             <div className="flex flex-wrap items-center gap-3 mt-3 text-[11px] font-bold">
               {store.isOpenNow === true && (
-                <span className="text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-md">Open Now</span>
+                <span className="text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-md">Abhi khuli hai</span>
               )}
               {store.isOpenNow === false && (
-                <span className="text-rose-500 bg-rose-50 px-2 py-0.5 rounded-md">Closed</span>
+                <span className="text-rose-500 bg-rose-50 px-2 py-0.5 rounded-md">Band hai</span>
               )}
               {store.rating != null && (
                 <span className="text-amber-600">
@@ -931,7 +931,7 @@ const KeylessStoreFinder: React.FC<{ initialMedicineName?: string | null }> = ({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && void searchArea()}
-            placeholder="Search area, town or PIN code..."
+            placeholder="Area, kasba ya PIN code likho..."
             aria-label="Search area, town or PIN code"
             className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm font-bold text-slate-800 outline-none focus:ring-2 focus:ring-teal-500"
           />
@@ -1107,9 +1107,9 @@ const MedicalStoreLocator: React.FC<MedicalStoreLocatorProps> = ({
           Home
         </button>
         <div className="text-right">
-          <h2 className="text-base font-black text-teal-700 tracking-tight">Medical Store Locator</h2>
+          <h2 className="text-base font-black text-teal-700 tracking-tight">Paas ki dawaai dukaan</h2>
           {initialMedicineName && (
-            <p className="text-[10px] font-bold text-slate-400">Searching near stores for: {initialMedicineName}</p>
+            <p className="text-[10px] font-bold text-slate-400">Dukaan me dhundh rahe hain: {initialMedicineName}</p>
           )}
         </div>
       </header>
@@ -1117,7 +1117,7 @@ const MedicalStoreLocator: React.FC<MedicalStoreLocatorProps> = ({
       <div className="p-4 max-w-lg mx-auto">
         {loadingKey ? (
           <div className="bg-white p-10 rounded-3xl text-center shadow-sm border border-slate-100">
-            <p className="text-sm font-bold text-slate-600 animate-pulse">Loading nearby stores...</p>
+            <p className="text-sm font-bold text-slate-600 animate-pulse">Paas ki dukaanen load ho rahi hain...</p>
           </div>
         ) : keyError || !apiKey ? (
           <KeylessStoreFinder initialMedicineName={initialMedicineName} />

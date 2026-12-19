@@ -14,6 +14,7 @@ const EmergencyWallpaper = lazy(() => import('./components/EmergencyWallpaper.ts
 const DermaScanner = lazy(() => import('./components/DermaScanner.tsx'));
 const MedicineSearch = lazy(() => import('./components/MedicineSearch.tsx'));
 const MedicalStoreLocator = lazy(() => import('./components/MedicalStoreLocator.tsx'));
+const NewFeatures = lazy(() => import('./components/NewFeatures.tsx'));
 import {
   MedicineData,
   AppView,
@@ -67,7 +68,7 @@ const VIEW_SLUGS: Record<string, AppView> = {
   pharmacies: AppView.PHARMACIES, reminders: AppView.REMINDERS, alarms: AppView.REMINDERS,
   history: AppView.HISTORY, doctor_ai: AppView.DOCTOR_AI, doctor: AppView.DOCTOR_AI,
   profile: AppView.PROFILE, info: AppView.INFO, cabinet: AppView.CABINET,
-  emergency: AppView.EMERGENCY, derma: AppView.DERMA, search: AppView.SEARCH,
+  emergency: AppView.EMERGENCY, derma: AppView.DERMA, search: AppView.SEARCH, tools: AppView.TOOLS,
 };
 const slugForView = (v: AppView) => v === AppView.PHARMACIES ? 'stores' : v.toLowerCase();
 const viewForHash = () => VIEW_SLUGS[window.location.hash.replace('#','').toLowerCase()] || AppView.HOME;
@@ -125,6 +126,7 @@ const App: React.FC = () => {
   }, [scannedData]);
   const [patientProfile, setPatientProfile] = useState<PatientProfile | undefined>(undefined);
   const [selectedPharmacyMedicine, setSelectedPharmacyMedicine] = useState<string | null>(null);
+  const [toolsInit, setToolsInit] = useState<{tab?:any;medicine?:string}>({});
   const [healthTip, setHealthTip] = useState<string>('');
   const [isPreviouslyScanned, setIsPreviouslyScanned] = useState(false);
   const [overdoseWarning, setOverdoseWarning] = useState(false);
@@ -673,6 +675,7 @@ const App: React.FC = () => {
           }}
           onAddToCabinet={addCabinetItem}
           onFindNearby={(name) => openPharmaciesForMedicine(name)}
+          onOpenTools={(tab,medicine)=>{setToolsInit({tab,medicine});setScannedData(null);setCurrentView(AppView.TOOLS);}}
         />
       );
     }
@@ -824,9 +827,21 @@ const App: React.FC = () => {
                 </button>
               </div>
 
+              <button onClick={() => { setToolsInit({}); setCurrentView(AppView.TOOLS); }}
+                className="w-full mt-4 bg-slate-900 text-white p-5 rounded-[2rem] shadow-xl flex items-center justify-between active:scale-95 transition-all">
+                <div className="flex items-center space-x-4">
+                  <div className="w-12 h-12 bg-white/15 rounded-2xl flex items-center justify-center text-2xl">🧰</div>
+                  <div className="text-left">
+                    <h3 className="font-black text-base leading-tight">{t('tools')}</h3>
+                    <p className="text-[10px] text-slate-300 font-black uppercase tracking-widest">{t('toolsSub')}</p>
+                  </div>
+                </div><span className="font-black">›</span>
+              </button>
             </div>
           </div>
         );
+      case AppView.TOOLS:
+        return <NewFeatures user={currentUser} onBack={() => setCurrentView(AppView.HOME)} initialTab={toolsInit.tab} initialMedicine={toolsInit.medicine} />;
       case AppView.PHARMACIES:
         return (
           <MedicalStoreLocator

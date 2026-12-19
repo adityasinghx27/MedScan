@@ -11,7 +11,7 @@ interface ExpiryCabinetProps {
 
 const ExpiryCabinet: React.FC<ExpiryCabinetProps> = ({ items, onDeleteItem, onClearExpired }) => {
   const { lang } = useLang(); const hi = lang === 'hi';
-  const [filter, setFilter] = useState<'all' | 'expired' | 'safe'>('all');
+  const [filter, setFilter] = useState<'all' | 'expired' | 'safe' | 'soon'>('all');
 
   const getDaysRemaining = (expiryDate: string) => {
     const now = new Date();
@@ -33,10 +33,12 @@ const ExpiryCabinet: React.FC<ExpiryCabinetProps> = ({ items, onDeleteItem, onCl
       const days = getDaysRemaining(item.expiryDate);
       if (filter === 'expired') return days < 0;
       if (filter === 'safe') return days >= 0;
+      if (filter === 'soon') return days >= 0 && days <= 30;
       return true;
   });
 
   const expiredCount = items.filter(i => getDaysRemaining(i.expiryDate) < 0).length;
+  const soonItems = items.filter(i => { const d=getDaysRemaining(i.expiryDate); return d>=0 && d<=30; });
 
   return (
     <div className="p-8 pb-40 animate-fade-in max-w-lg mx-auto bg-slate-50 min-h-screen">
@@ -65,15 +67,21 @@ const ExpiryCabinet: React.FC<ExpiryCabinetProps> = ({ items, onDeleteItem, onCl
           </div>
       )}
 
+      {soonItems.length > 0 && (
+          <button onClick={() => setFilter('soon')} className="w-full text-left bg-amber-500 text-white p-5 rounded-[2rem] shadow-xl shadow-amber-500/20 mb-6">
+              <h3 className="font-black text-lg">⏰ {hi ? 'Expiry paas hai!' : 'Expiry coming soon!'}</h3>
+              <p className="text-amber-50 text-xs font-bold mt-1">{soonItems.length} {hi ? 'dawaaiyan 30 din ke andar expire hongi. Pehle istemal / doctor se poochho, expiry ke baad mat lo.' : 'medicines expire within 30 days. Do not take after expiry.'}</p>
+          </button>
+      )}
       {/* Filter Tabs */}
       <div className="flex bg-white p-1.5 rounded-2xl shadow-sm border border-slate-100 mb-6">
-          {(['all', 'safe', 'expired'] as const).map(f => (
+          {(['all', 'soon', 'safe', 'expired'] as const).map(f => (
               <button 
                 key={f}
                 onClick={() => setFilter(f)}
                 className={`flex-1 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${filter === f ? 'bg-slate-900 text-white shadow-md' : 'text-slate-400 hover:text-slate-600'}`}
               >
-                  {f === 'all' ? (hi ? 'Sab' : 'All') : f === 'safe' ? (hi ? 'Theek hai' : 'Safe') : (hi ? 'Expiry nikli' : 'Expired')}
+                  {f === 'all' ? (hi ? 'Sab' : 'All') : f === 'soon' ? (hi ? 'Expiry paas' : 'Expiring') : f === 'safe' ? (hi ? 'Theek hai' : 'Safe') : (hi ? 'Expiry nikli' : 'Expired')}
               </button>
           ))}
       </div>
@@ -92,7 +100,7 @@ const ExpiryCabinet: React.FC<ExpiryCabinetProps> = ({ items, onDeleteItem, onCl
                     <div className="pl-4">
                         <h3 className="font-black text-slate-800 text-lg leading-none">{item.medicineName}</h3>
                         <p className={`text-[10px] font-bold mt-2 uppercase tracking-widest ${getStatusColor(days).split(' ').pop()}`}>
-                            {isExpired ? `Expired ${Math.abs(days)} days ago` : isCritical ? `Expires in ${days} days!` : `Expires in ${days} days`}
+                            {isExpired ? (hi ? `${Math.abs(days)} din pehle expiry nikli` : `Expired ${Math.abs(days)} days ago`) : (hi ? `${days} din me expiry${isCritical ? '!' : ''}` : `Expires in ${days} days${isCritical ? '!' : ''}`)}
                         </p>
                         <p className="text-[9px] text-slate-300 font-bold mt-1">
                              EXP: {new Date(item.expiryDate).toLocaleDateString()}

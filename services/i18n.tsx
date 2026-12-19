@@ -29,7 +29,7 @@ const dict = {
     askPlaceholder: 'Apna sawal likho…', clearChat: 'Clear chat',
     scanTitle: 'Scan Medicine', gallery: 'Gallery',
     language: 'Language / Bhasha', largeText: 'Large text (bade akshar)',
-    settings: 'Settings', loading: 'Loading…',
+    settings: 'Settings', loading: 'Loading…', tools:'New tools', toolsSub:'Interaction, generic, report, diary',
   },
   hi: {
     tagline: 'AI Sehat Saathi', home: 'Home', stores: 'Dukaan', reminders: 'Reminder',
@@ -57,7 +57,7 @@ const dict = {
     askPlaceholder: 'Apna sawal likho…', clearChat: 'Chat saaf karo',
     scanTitle: 'Dawaai scan karo', gallery: 'Gallery',
     language: 'Bhasha / Language', largeText: 'Bade akshar (large text)',
-    settings: 'Settings', loading: 'Khul raha hai…',
+    settings: 'Settings', loading: 'Khul raha hai…', tools:'Naye tools', toolsSub:'Saath wali dawaai, generic, report, diary',
   },
 } as const;
 
