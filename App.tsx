@@ -310,11 +310,30 @@ const App: React.FC = () => {
         .toString()
         .padStart(2, '0')}`;
 
-      const triggered = reminders.find(
-        (r) => r.active && r.time === currentTime && (!r.snoozedUntil || Date.now() >= r.snoozedUntil)
-      );
+      const isDueToday = (r: Reminder) => {
+        if (r.repeat === 'alternate') {
+          const start = new Date(r.createdAt); start.setHours(0,0,0,0);
+          const today = new Date(now); today.setHours(0,0,0,0);
+          return Math.round((today.getTime()-start.getTime())/86400000) % 2 === 0;
+        }
+        if (r.repeat === 'custom' && r.customDays?.length) return r.customDays.includes(now.getDay());
+        return true;
+      };
+      const triggered = reminders.find((r) => {
+        if (!r.active || !isDueToday(r)) return false;
+        const snoozeDue = !!r.snoozedUntil && Date.now() >= r.snoozedUntil && Date.now() - r.snoozedUntil < 12*60*60*1000;
+        const timeDue = r.time === currentTime && (!r.snoozedUntil || Date.now() >= r.snoozedUntil);
+        return snoozeDue || timeDue;
+      });
       if (triggered && !activeAlarm) {
         setActiveAlarm(triggered);
+        // Background/tab-hidden alert via service worker notification
+        if (document.hidden && notificationPermission === 'granted' && 'serviceWorker' in navigator) {
+          navigator.serviceWorker.ready.then((reg) => reg.showNotification(`💊 Dawaai ka time: ${triggered.medicineName}`, {
+            body: `${triggered.dose} — app kholkar Taken ya Snooze dabao.`,
+            icon: '/icon-192.png', tag: `mediIQ-alarm-${triggered.id}`,
+          })).catch(() => {});
+        }
       }
     }, 10000);
 
@@ -388,6 +407,15 @@ const App: React.FC = () => {
     } catch (error) {
       console.error('Logout failed', error);
     }
+  };
+
+  const nextRingTime = (r: Reminder): number => {
+    const [h,m] = r.time.split(':').map(Number);
+    const d = new Date(); d.setHours(h||9, m||0, 0, 0);
+    // Always move to a future occurrence so today's dose never re-rings
+    do { d.setDate(d.getDate() + (r.repeat === 'alternate' ? 2 : 1)); }
+    while (r.repeat === 'custom' && r.customDays?.length && !r.customDays.includes(d.getDay()));
+    return d.getTime();
   };
 
   const addReminder = (r: Reminder) => {
@@ -913,13 +941,18 @@ const App: React.FC = () => {
         <AlarmRingingModal
           reminder={activeAlarm}
           onTake={() => {
+            // Sirf aaj ki dose taken — alarm active rehta hai, kal phir bajega
+            updateReminder({ ...activeAlarm, active: true, snoozedUntil: nextRingTime(activeAlarm) });
             setActiveAlarm(null);
-            toggleReminder(activeAlarm.id);
+            showToast('Dose taken ✓ Kal phir yaad dilayenge.');
           }}
-          onSnooze={() => {
+          onSnooze={(minutes: number) => {
+            updateReminder({ ...activeAlarm, active: true, snoozedUntil: Date.now() + minutes * 60000 });
             setActiveAlarm(null);
+            showToast(`Snooze ${minutes} minute — phir bajega.`);
           }}
           onSkip={() => {
+            updateReminder({ ...activeAlarm, active: true, snoozedUntil: nextRingTime(activeAlarm) });
             setActiveAlarm(null);
           }}
           notificationPermission={notificationPermission}
