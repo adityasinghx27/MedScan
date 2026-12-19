@@ -1,19 +1,19 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, Suspense, lazy } from 'react';
 import Scanner from './components/Scanner.tsx';
-import MedicineResult from './components/MedicineResult.tsx';
-import Reminders from './components/Reminders.tsx';
-import History from './components/History.tsx';
-import DoctorAI from './components/DoctorAI.tsx';
-import Profile from './components/Profile.tsx';
-import LegalAndHelp from './components/LegalAndHelp.tsx';
+const MedicineResult = lazy(() => import('./components/MedicineResult.tsx'));
+const Reminders = lazy(() => import('./components/Reminders.tsx'));
+const History = lazy(() => import('./components/History.tsx'));
+const DoctorAI = lazy(() => import('./components/DoctorAI.tsx'));
+const Profile = lazy(() => import('./components/Profile.tsx'));
+const LegalAndHelp = lazy(() => import('./components/LegalAndHelp.tsx'));
 import AlarmRingingModal from './components/AlarmRingingModal.tsx';
 import IntroFlow from './components/IntroFlow.tsx';
 import LoginScreen from './components/LoginScreen.tsx';
-import ExpiryCabinet from './components/ExpiryCabinet.tsx';
-import EmergencyWallpaper from './components/EmergencyWallpaper.tsx';
-import DermaScanner from './components/DermaScanner.tsx';
-import MedicineSearch from './components/MedicineSearch.tsx';
-import MedicalStoreLocator from './components/MedicalStoreLocator.tsx';
+const ExpiryCabinet = lazy(() => import('./components/ExpiryCabinet.tsx'));
+const EmergencyWallpaper = lazy(() => import('./components/EmergencyWallpaper.tsx'));
+const DermaScanner = lazy(() => import('./components/DermaScanner.tsx'));
+const MedicineSearch = lazy(() => import('./components/MedicineSearch.tsx'));
+const MedicalStoreLocator = lazy(() => import('./components/MedicalStoreLocator.tsx'));
 import {
   MedicineData,
   AppView,
@@ -61,6 +61,16 @@ const WELCOME_MESSAGE: ChatMessage = {
   timestamp: Date.now(),
 };
 
+const VIEW_SLUGS: Record<string, AppView> = {
+  home: AppView.HOME, scanner: AppView.SCANNER, stores: AppView.PHARMACIES,
+  pharmacies: AppView.PHARMACIES, reminders: AppView.REMINDERS, alarms: AppView.REMINDERS,
+  history: AppView.HISTORY, doctor_ai: AppView.DOCTOR_AI, doctor: AppView.DOCTOR_AI,
+  profile: AppView.PROFILE, info: AppView.INFO, cabinet: AppView.CABINET,
+  emergency: AppView.EMERGENCY, derma: AppView.DERMA, search: AppView.SEARCH,
+};
+const slugForView = (v: AppView) => v === AppView.PHARMACIES ? 'stores' : v.toLowerCase();
+const viewForHash = () => VIEW_SLUGS[window.location.hash.replace('#','').toLowerCase()] || AppView.HOME;
+
 const App: React.FC = () => {
   // -- Auth State --
   const [currentUser, setCurrentUser] = useState<User | null>(null);
@@ -79,23 +89,38 @@ const App: React.FC = () => {
   const [chatHistory, setChatHistory] = useState<ChatMessage[]>([WELCOME_MESSAGE]);
 
   // -- UI State --
-  const [currentView, setCurrentView] = useState<AppView>(() => {
-    const hash = window.location.hash.replace('#', '').toUpperCase();
-    return (Object.values(AppView) as string[]).includes(hash)
-      ? (hash as AppView)
-      : AppView.HOME;
-  });
+  const [currentView, setCurrentView] = useState<AppView>(() => viewForHash());
   const mainRef = useRef<HTMLElement>(null);
 
-  // Deep-link the current section (e.g. medilq.xyz/#stores) and always
-  // start a newly opened section from the top.
+  // Back button + deep links: every section is a history entry, so
+  // Android/browser back returns to the previous section (not exit),
+  // and refresh on #stores etc. reopens that section.
+  const fromPopState = useRef(false);
   useEffect(() => {
-    const slug = currentView === AppView.PHARMACIES ? 'stores' : currentView.toLowerCase();
-    window.history.replaceState(null, '', `#${slug}`);
+    const slug = slugForView(currentView);
+    if (fromPopState.current) { fromPopState.current = false; }
+    else if (window.location.hash !== `#${slug}`) {
+      window.history.pushState(null, '', `#${slug}`);
+    }
     mainRef.current?.scrollTo({ top: 0 });
     window.scrollTo({ top: 0 });
   }, [currentView]);
+  useEffect(() => {
+    const onPop = () => {
+      fromPopState.current = true;
+      setScannedData(null);
+      setCurrentView(viewForHash());
+      setTimeout(() => { fromPopState.current = false; }, 0);
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
   const [scannedData, setScannedData] = useState<MedicineData | null>(null);
+  const prevScanned = useRef(false);
+  useEffect(() => {
+    if (scannedData && !prevScanned.current) window.history.pushState(null, '', '#result');
+    prevScanned.current = !!scannedData;
+  }, [scannedData]);
   const [patientProfile, setPatientProfile] = useState<PatientProfile | undefined>(undefined);
   const [selectedPharmacyMedicine, setSelectedPharmacyMedicine] = useState<string | null>(null);
   const [healthTip, setHealthTip] = useState<string>('');
@@ -183,6 +208,35 @@ const App: React.FC = () => {
       void ensureUserProfile(currentUser).catch((err) => {
         console.error('Failed to sync profile:', err);
       });
+
+      // Guest -> login merge: data banaya guest me, login ke baad gayab
+      // nahi hona chahiye. Upload everything (same IDs = no duplicates),
+      // then clear guest storage so logout->guest starts clean and clear.
+      void (async () => {
+        const readGuest = <T,>(key: string): T[] => {
+          try { const v = localStorage.getItem(getGuestStorageKey(key)); const a = v ? JSON.parse(v) : []; return Array.isArray(a) ? a : []; }
+          catch { return []; }
+        };
+        const gReminders = readGuest<Reminder>('reminders');
+        const gHistory = readGuest<ScanHistoryItem>('history');
+        const gCabinet = readGuest<CabinetItem>('cabinet');
+        const gFamily = readGuest<FamilyMember>('family').filter((m) => !(m.id === 'me' && m.name === 'Me'));
+        const gChat = readGuest<ChatMessage>('chat_history').filter((m) => m.id !== 'welcome');
+        const total = gReminders.length + gHistory.length + gCabinet.length + gFamily.length + gChat.length;
+        if (!total) return;
+        try {
+          await Promise.all([
+            ...gReminders.map((r) => upsertReminder(currentUser.uid, r)),
+            ...gHistory.map((h) => addScanHistoryDoc(currentUser.uid, h)),
+            ...gCabinet.map((c) => addCabinetItemDoc(currentUser.uid, c)),
+            ...gFamily.map((f) => upsertFamilyMember(currentUser.uid, f)),
+            ...gChat.map((m) => addChatMessageDoc(currentUser.uid, m)),
+          ]);
+          ['reminders','history','cabinet','family','chat_history'].forEach((k) =>
+            localStorage.removeItem(getGuestStorageKey(k)));
+          if (active) showToast('Guest wala data tumhare account me jud gaya ✓');
+        } catch (err) { console.error('Guest merge failed:', err); }
+      })();
 
       const unsubReminders = subscribeReminders(currentUser.uid, (items) => {
         if (active) setReminders(items);
@@ -400,7 +454,11 @@ const App: React.FC = () => {
   const handleLogout = async () => {
     try {
       await logout();
+      // Account data guest me nahi dikhega — saaf state se shuru karo.
+      setReminders([]); setScanHistory([]); setCabinetItems([]);
+      setFamilyMembers([]); setChatHistory([{ ...WELCOME_MESSAGE, timestamp: Date.now() }]);
       setIsGuest(false);
+      showToast('Logout ho gaya. Guest mode me account wala data nahi dikhega.');
       setScannedData(null);
       setCurrentView(AppView.HOME);
       localStorage.removeItem('mediScan_is_guest');
@@ -934,7 +992,7 @@ const App: React.FC = () => {
       )}
 
       <main ref={mainRef} className="min-h-screen relative z-10 overflow-y-auto hide-scrollbar bg-slate-50">
-        {renderContent()}
+        <Suspense fallback={<div className="p-10 text-center text-slate-500 font-bold">Loading…</div>}>{renderContent()}</Suspense>
       </main>
 
       {activeAlarm && (

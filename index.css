@@ -68,3 +68,11 @@ button:focus-visible, a:focus-visible, input:focus-visible {
 .animate-fade-in {
   animation: fade-in 0.4s ease-out forwards;
 }
+
+/* Readable baseline: chhota text thoda bada, buddhe users ke liye */
+html { font-size: 16px; -webkit-text-size-adjust: 100%; }
+.text-\[8px\] { font-size: 10px !important; }
+.text-\[9px\] { font-size: 11px !important; }
+.text-\[10px\] { font-size: 11.5px !important; }
+.text-\[11px\] { font-size: 12.5px !important; }
+.text-xs { font-size: 13px !important; line-height: 1.45 !important; }
