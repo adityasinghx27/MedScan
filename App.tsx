@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef, Suspense, lazy } from 'react';
-import Scanner from './components/Scanner.tsx';
+const Scanner = lazy(() => import('./components/Scanner.tsx'));
 const MedicineResult = lazy(() => import('./components/MedicineResult.tsx'));
 const Reminders = lazy(() => import('./components/Reminders.tsx'));
 const History = lazy(() => import('./components/History.tsx'));
@@ -33,7 +33,7 @@ import {
   loginWithGoogle,
   logout,
   handleRedirectResult,
-} from './services/authService.ts';
+} from './services/firebaseLazy.ts';
 import {
   addCabinetItemDoc,
   addChatMessageDoc,
@@ -53,7 +53,7 @@ import {
   testFirestoreConnection,
   upsertFamilyMember,
   upsertReminder,
-} from './services/firestoreService.ts';
+} from './services/firebaseLazy.ts';
 
 const WELCOME_MESSAGE: ChatMessage = {
   id: 'welcome',
@@ -393,7 +393,7 @@ const App: React.FC = () => {
           })).catch(() => {});
         }
       }
-    }, 10000);
+    }, 20000);
 
     if (cabinetItems.length > 0 && notificationPermission === 'granted') {
       const now = new Date();
@@ -640,7 +640,7 @@ const App: React.FC = () => {
   if (!authChecked && !isGuest) {
     return (
       <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center">
-        <img src="/icon-192.png" alt="MediIQ" className="w-20 h-20 rounded-3xl mb-4 shadow-xl" />
+        <img src="/icon-192.png" alt="MediIQ" width={192} height={192} decoding="async" className="w-20 h-20 rounded-3xl mb-4 shadow-xl" />
         <Brand className="text-3xl" />
       </div>
     );
@@ -985,7 +985,7 @@ const App: React.FC = () => {
       )}
 
       <main ref={mainRef} className="min-h-screen relative z-10 overflow-y-auto hide-scrollbar bg-slate-50">
-        <Suspense fallback={<div className="p-10 text-center text-slate-500 font-bold">{t('loading')}</div>}>{renderContent()}</Suspense>
+        <Suspense fallback={<div className="p-6 space-y-4" aria-label={t('loading')}><div className="h-8 w-2/3 bg-slate-200 rounded-xl animate-pulse"/><div className="h-32 bg-slate-100 rounded-3xl animate-pulse"/><div className="h-32 bg-slate-100 rounded-3xl animate-pulse"/><div className="h-16 bg-slate-100 rounded-3xl animate-pulse"/></div>}>{renderContent()}</Suspense>
       </main>
 
       {activeAlarm && (

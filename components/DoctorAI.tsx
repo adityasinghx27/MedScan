@@ -82,6 +82,8 @@ const DoctorAI: React.FC<DoctorAIProps> = ({
   const [inlineNotice, setInlineNotice] = useState<string | null>(null);
   const [userLocation, setUserLocation] = useState<{ lat: number; lng: number } | null>(null);
   const recognitionRef = useRef<any>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const [streamText, setStreamText] = useState('');
 
   const scrollRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -181,10 +183,12 @@ const DoctorAI: React.FC<DoctorAIProps> = ({
     if (!isRetry) onAppendMessages([userMsg]);
     setInput('');
     setIsLoading(true);
+    setStreamText('');
+    abortRef.current = new AbortController();
 
     try {
       const coords = mode === 'maps' ? await fetchOptionalLocation() : null;
-      const result = await getDoctorAIResponse(nextHistory, scanHistory, mode, coords);
+      const result = await getDoctorAIResponse(nextHistory, scanHistory, mode, coords, { signal: abortRef.current.signal, onChunk: setStreamText });
       const assistantMsg: ChatMessage = {
         id: `${Date.now() + 1}_a`,
         role: 'assistant',
@@ -194,13 +198,16 @@ const DoctorAI: React.FC<DoctorAIProps> = ({
         groundingLinks: result.groundingLinks,
       };
       onAppendMessages([assistantMsg]);
-    } catch (error) {
+    } catch (error:any) {
+      if (error?.name === 'AbortError') { setInlineNotice('Jawab rok diya gaya.'); setFailedText(text.trim()); return; }
       console.error('Chat error', error);
       // Error chat me save nahi hota — sirf retry ke saath notice dikhta hai
       setFailedText(text.trim());
       setInlineNotice('Jawab nahi aa paya (connection/server issue). Dobara try karo.');
     } finally {
       setIsLoading(false);
+      setStreamText('');
+      abortRef.current = null;
     }
   };
 
@@ -379,6 +386,8 @@ const DoctorAI: React.FC<DoctorAIProps> = ({
               <div className="w-2 h-2 bg-indigo-300 rounded-full animate-bounce"></div>
               <div className="w-2 h-2 bg-indigo-400 rounded-full animate-bounce delay-75"></div>
               <div className="w-2 h-2 bg-indigo-500 rounded-full animate-bounce delay-150"></div>
+              {streamText ? <div className="text-sm text-slate-700 max-w-[70vw]"><MarkdownText content={streamText} /></div> : null}
+              <button onClick={() => abortRef.current?.abort()} className="ml-2 px-3 py-1.5 bg-rose-50 text-rose-600 rounded-lg text-[10px] font-black uppercase">Roko / Cancel</button>
               <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest ml-2">
                 {mode === 'deep'
                   ? 'Deep Reasoning...'

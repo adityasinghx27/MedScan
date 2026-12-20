@@ -5,6 +5,7 @@ import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig(() => {
     return {
+      esbuild: { drop: ['console', 'debugger'] as ('console' | 'debugger')[] },
       server: {
         port: 3000,
         host: '0.0.0.0',

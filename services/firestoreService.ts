@@ -5,7 +5,9 @@ import {
   getDoc,
   getDocFromServer,
   getDocs,
+  limit,
   onSnapshot,
+  orderBy,
   query,
   serverTimestamp,
   setDoc,
@@ -87,6 +89,13 @@ export async function testFirestoreConnection(): Promise<void> {
   }
 }
 
+const deleteDocsInChunks = async (docs: { ref: any }[]) => {
+  for (let i = 0; i < docs.length; i += 400) {
+    const batch = writeBatch(db);
+    docs.slice(i, i + 400).forEach((d) => batch.delete(d.ref));
+    await batch.commit();
+  }
+};
 const sanitizeId = (rawId: string): string => {
   const cleaned = rawId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
   return cleaned || `id_${Date.now()}`;
@@ -167,7 +176,7 @@ export function subscribeReminders(
   onData: (items: Reminder[]) => void
 ): Unsubscribe {
   const path = `users/${uid}/reminders`;
-  const q = query(collection(db, 'users', uid, 'reminders'), where('userId', '==', uid));
+  const q = query(collection(db, 'users', uid, 'reminders'), orderBy('createdAt','desc'), limit(100));
   return onSnapshot(
     q,
     (snapshot) => {
@@ -258,7 +267,7 @@ export function subscribeScanHistory(
   onData: (items: ScanHistoryItem[]) => void
 ): Unsubscribe {
   const path = `users/${uid}/scanHistory`;
-  const q = query(collection(db, 'users', uid, 'scanHistory'), where('userId', '==', uid));
+  const q = query(collection(db, 'users', uid, 'scanHistory'), orderBy('timestamp','desc'), limit(20));
   return onSnapshot(
     q,
     (snapshot) => {
@@ -303,10 +312,7 @@ export async function clearScanHistoryDocs(uid: string): Promise<void> {
   try {
     const q = query(collection(db, 'users', uid, 'scanHistory'), where('userId', '==', uid));
     const snap = await getDocs(q);
-    if (snap.empty) return;
-    const batch = writeBatch(db);
-    snap.docs.forEach((d) => batch.delete(d.ref));
-    await batch.commit();
+    await deleteDocsInChunks(snap.docs);
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
@@ -317,7 +323,7 @@ export function subscribeFamilyMembers(
   onData: (items: FamilyMember[]) => void
 ): Unsubscribe {
   const path = `users/${uid}/familyMembers`;
-  const q = query(collection(db, 'users', uid, 'familyMembers'), where('userId', '==', uid));
+  const q = query(collection(db, 'users', uid, 'familyMembers'), limit(20));
   return onSnapshot(
     q,
     (snapshot) => {
@@ -390,7 +396,7 @@ export function subscribeCabinet(
   onData: (items: CabinetItem[]) => void
 ): Unsubscribe {
   const path = `users/${uid}/cabinet`;
-  const q = query(collection(db, 'users', uid, 'cabinet'), where('userId', '==', uid));
+  const q = query(collection(db, 'users', uid, 'cabinet'), orderBy('addedAt','desc'), limit(100));
   return onSnapshot(
     q,
     (snapshot) => {
@@ -463,7 +469,7 @@ export function subscribeChatMessages(
   onData: (items: ChatMessage[]) => void
 ): Unsubscribe {
   const path = `users/${uid}/chatMessages`;
-  const q = query(collection(db, 'users', uid, 'chatMessages'), where('userId', '==', uid));
+  const q = query(collection(db, 'users', uid, 'chatMessages'), orderBy('timestamp','desc'), limit(100));
   return onSnapshot(
     q,
     (snapshot) => {
@@ -522,10 +528,7 @@ export async function clearChatMessagesDocs(uid: string): Promise<void> {
   try {
     const q = query(collection(db, 'users', uid, 'chatMessages'), where('userId', '==', uid));
     const snap = await getDocs(q);
-    if (snap.empty) return;
-    const batch = writeBatch(db);
-    snap.docs.forEach((d) => batch.delete(d.ref));
-    await batch.commit();
+    await deleteDocsInChunks(snap.docs);
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
@@ -534,7 +537,7 @@ export async function clearChatMessagesDocs(uid: string): Promise<void> {
 // Diary: rules me diary collection add hai (repo), lekin deployed rules
 // publish hone tak permission-denied aa sakta hai — caller local fallback rakhta hai.
 export function subscribeDiary(uid:string,onData:(i:DiaryEntry[])=>void,onError?:()=>void):Unsubscribe{
- const q=query(collection(db,'users',uid,'diary'),where('userId','==',uid));
+ const q=query(collection(db,'users',uid,'diary'),orderBy('date','desc'),limit(90));
  return onSnapshot(q,(s)=>{const items=s.docs.map(d=>{const x=d.data();return{id:x.id||d.id,date:x.date,waterGlasses:x.waterGlasses,bpSystolic:x.bpSystolic,bpDiastolic:x.bpDiastolic,sugarMgDl:x.sugarMgDl,note:x.note,createdAt:Number(x.createdAt||Date.now())} as DiaryEntry;});items.sort((a,b)=>b.date.localeCompare(a.date));onData(items);},()=>onError?.());
 }
 export async function upsertDiaryDoc(uid:string,e:DiaryEntry):Promise<void>{

@@ -83,3 +83,7 @@ html.large-text .text-sm { font-size: 16.5px !important; line-height: 1.55 !impo
 html.large-text .text-xs { font-size: 15px !important; }
 html.large-text .text-\[10px\], html.large-text .text-\[11px\] { font-size: 14px !important; }
 html.large-text button { min-height: 44px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
