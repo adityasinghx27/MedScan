@@ -132,7 +132,8 @@ export const getDoctorAIResponse = async (
   history: ChatMessage[],
   scanHistory?: ScanHistoryItem[],
   mode: DoctorChatMode = "standard",
-  location?: { lat: number; lng: number } | null
+  location?: { lat: number; lng: number } | null,
+  opts?: { signal?: AbortSignal; onChunk?: (text: string) => void }
 ): Promise<TextAnalysisResult> => {
   // Trim history so long chats never hit server limits (30 msgs / 20k chars):
   // keep last 20 real messages, cap each, cap total. Old error texts dropped.
@@ -148,13 +149,38 @@ export const getDoctorAIResponse = async (
     total -= trimmed[0].content.length;
     trimmed = trimmed.slice(1);
   }
+  if (opts?.onChunk && mode !== "maps" && mode !== "search") {
+    ensureOnline();
+    const response = await fetch("/api/gemini/doctor-chat", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ history: trimmed, scanHistory: scanHistory?.slice(-5), mode, location, language: prefLang(), stream: true }),
+      signal: opts.signal,
+    });
+    if (!response.ok || !response.body) throw new Error("Jawab nahi aa paya. Dobara try karo.");
+    const reader = response.body.getReader(); const dec = new TextDecoder();
+    let buf = "", full = "";
+    for (;;) {
+      const { done, value } = await reader.read(); if (done) break;
+      buf += dec.decode(value, { stream: true });
+      const lines = buf.split("\n"); buf = lines.pop() || "";
+      for (const line of lines) {
+        if (!line.startsWith("data: ")) continue;
+        try { const j = JSON.parse(line.slice(6));
+          if (j.error) throw new Error(j.error);
+          if (j.text) { full += j.text; opts.onChunk(full); }
+        } catch (e:any) { if (e?.message && !/JSON/.test(e.message)) throw e; }
+      }
+    }
+    if (!full) throw new Error("Empty response. Please try again.");
+    return { text: full, groundingLinks: [] };
+  }
   const result = await postJson<TextAnalysisResult>("/api/gemini/doctor-chat", {
     history: trimmed,
     scanHistory: scanHistory?.slice(-5),
     mode,
     location,
     language: prefLang(),
-  });
+  }, opts?.signal);
   if (!result.text) throw new Error("Empty response. Please try again.");
   return { text: result.text, groundingLinks: result.groundingLinks || [] };
 };

@@ -19,7 +19,7 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onGuest }) => {
       <div className="flex-1 flex flex-col items-center justify-center px-8 relative z-10">
         {/* Logo / Icon */}
         <div className="w-24 h-24 rounded-[2rem] shadow-2xl shadow-teal-900/10 flex items-center justify-center mb-6 overflow-hidden animate-float">
-            <img src="/icon-192.png" alt="MediIQ logo" className="w-24 h-24 rounded-[2rem]" />
+            <img src="/icon-192.png" alt="MediIQ logo" width={192} height={192} decoding="async" className="w-24 h-24 rounded-[2rem]" />
         </div>
 
         <div className="text-center space-y-3 mb-10">

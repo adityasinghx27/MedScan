@@ -80,7 +80,7 @@ const Profile: React.FC<ProfileProps> = ({ familyMembers, onSaveMember, onRemove
             <div className="relative z-10 -mt-2">
                 <div className="w-24 h-24 rounded-full border-4 border-white shadow-lg mx-auto bg-gray-200 flex items-center justify-center overflow-hidden bg-white">
                     {user?.photoURL ? (
-                      <img src={user.photoURL} alt="User" className="w-full h-full object-cover" />
+                      <img src={user.photoURL} alt="User" loading="lazy" decoding="async" referrerPolicy="no-referrer" className="w-full h-full object-cover" />
                     ) : (
                       <span className="text-4xl">👤</span>
                     )}

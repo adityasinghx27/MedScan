@@ -340,7 +340,8 @@ const getFriendlyErrorInfo = (error: unknown): { status: number; message: string
 
 const generateContentWithFallback = async (
   contents: unknown,
-  expectJson = false
+  expectJson = false,
+  maxOutputTokens = 1400
 ): Promise<string> => {
   // Lite first for speed; heavy only as a single fallback attempt.
   const models = [FAST_MODEL, HEAVY_MODEL];
@@ -367,6 +368,7 @@ const generateContentWithFallback = async (
           contents: contents as any,
           config: {
             safetySettings: SAFETY_SETTINGS,
+            maxOutputTokens,
             ...(expectJson ? { responseMimeType: "application/json" } : {}),
           },
         }),
@@ -583,6 +585,16 @@ export function createApp() {
   });
   app.use("/api/config", rateLimit("config", 60));
 
+  app.post("/api/perf", (req: Request, res: Response) => {
+    const b: any = req.body || {};
+    console.log(JSON.stringify({ perf: true, lcp: Number(b.lcp)||null, cls: Number(b.cls)||null, inp: Number(b.inp)||null, path: String(b.path||"/").slice(0,80) }));
+    res.status(204).end();
+  });
+  app.post("/api/client-error", (req: Request, res: Response) => {
+    const b: any = req.body || {};
+    console.warn(JSON.stringify({ client_error: true, message: String(b.message||"").slice(0,200), path: String(b.path||"/").slice(0,80) }));
+    res.status(204).end();
+  });
   app.get("/api/config", (_req: Request, res: Response) => {
     res.json({
       mapsApiKey: process.env.VITE_GOOGLE_MAPS_API_KEY || process.env.GOOGLE_MAPS_API_KEY || "",
@@ -734,6 +746,7 @@ export function createApp() {
             contents: prompt,
             config: {
               safetySettings: SAFETY_SETTINGS,
+              maxOutputTokens: 1400,
               tools: [{ googleSearch: {} }],
             },
           }),
@@ -978,6 +991,7 @@ Return ONLY JSON: {"title":"...","summary":"...","items":[{"heading":"...","deta
             config: {
               systemInstruction,
               safetySettings: SAFETY_SETTINGS,
+              maxOutputTokens: 1400,
               tools: [{ googleMaps: {} }],
               ...(safeLocation
                 ? {
@@ -1024,6 +1038,7 @@ Return ONLY JSON: {"title":"...","summary":"...","items":[{"heading":"...","deta
       const config: Record<string, unknown> = {
         systemInstruction,
         safetySettings: SAFETY_SETTINGS,
+        maxOutputTokens: selectedMode === "deep" ? 1800 : 900,
       };
 
       if (selectedMode === "deep") {
@@ -1032,6 +1047,28 @@ Return ONLY JSON: {"title":"...","summary":"...","items":[{"heading":"...","deta
         config.tools = [{ googleSearch: {} }];
       }
 
+      const wantStream = (req.body as any)?.stream === true && selectedMode !== "search";
+      if (wantStream) {
+        res.setHeader("Content-Type", "text/event-stream");
+        res.setHeader("Cache-Control", "no-cache, no-transform");
+        res.setHeader("X-Accel-Buffering", "no");
+        try {
+          const chat = ai.chats.create({ model: modelName, history: priorTurns, config: config as any });
+          const stream = await chat.sendMessageStream({ message: latestTurn.parts[0].text });
+          let full = "";
+          for await (const chunk of stream) {
+            const t = chunk.text || "";
+            if (t) { full += t; res.write(`data: ${JSON.stringify({ text: t })}\n\n`); }
+            if ((res as any).writableEnded) break;
+          }
+          if (!full) throw new Error("Empty response from AI");
+          res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
+        } catch (e) {
+          res.write(`data: ${JSON.stringify({ error: getFriendlyErrorInfo(e).message })}\n\n`);
+        }
+        res.end();
+        return;
+      }
       try {
         const chat = ai.chats.create({
           model: modelName,
@@ -1104,6 +1141,7 @@ Return ONLY JSON: {"title":"...","summary":"...","items":[{"heading":"...","deta
           config: {
             systemInstruction: sysInst,
             safetySettings: SAFETY_SETTINGS,
+              maxOutputTokens: 1400,
             tools: [{ googleMaps: {} }],
             ...(safeLocation
               ? {

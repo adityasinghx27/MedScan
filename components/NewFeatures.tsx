@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useLang } from '../services/i18n.tsx';
 import { checkInteractions, getGenericInfo, explainDocument } from '../services/geminiService.ts';
 import type { InteractionCheckResult, GenericInfo, DocumentExplanation, DiaryEntry, User } from '../types.ts';
-import { subscribeDiary, upsertDiaryDoc, deleteDiaryDoc } from '../services/firestoreService.ts';
+import { subscribeDiary, upsertDiaryDoc, deleteDiaryDoc } from '../services/firebaseLazy.ts';
 
 type Tab = 'interaction' | 'generic' | 'prescription' | 'report' | 'diary';
 const DISCLAIMER_HI = '⚠️ Ye sirf jaankari hai, doctor ki salah nahi. Dawaai shuru/band/badlane se pehle doctor ya pharmacist se zaroor poochho.';

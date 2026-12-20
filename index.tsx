@@ -4,6 +4,7 @@ import ReactDOM from 'react-dom/client';
 import App from './App.tsx';
 import { LangProvider } from './services/i18n.tsx';
 import './index.css';
+import { initPerfMonitoring } from './services/perf.ts';
 
 (window as any).gm_authFailure = () => {
   window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
@@ -55,6 +56,7 @@ class ErrorBoundary extends React.Component<{children: React.ReactNode}, {hasErr
 }
 
 const mountApp = () => {
+  if ('requestIdleCallback' in window) (window as any).requestIdleCallback(() => initPerfMonitoring()); else setTimeout(initPerfMonitoring, 2000);
   try {
     const rootElement = document.getElementById('root');
     if (!rootElement) {
