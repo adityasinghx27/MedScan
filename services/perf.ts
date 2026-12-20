@@ -11,12 +11,12 @@ export function initPerfMonitoring() {
     po('event', (e) => { if (e.duration > inp) inp = Math.round(e.duration); });
     const send = () => {
       const body = JSON.stringify({ lcp, cls: Math.round(cls * 1000) / 1000, inp, path: location.pathname });
-      navigator.sendBeacon?.('/api/perf', new Blob([body], { type: 'application/json' }));
+      navigator.sendBeacon?.('/api/config', new Blob([body], { type: 'application/json' }));
     };
     addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') send(); });
     const report = (message: string) => {
-      const body = JSON.stringify({ message: String(message).slice(0, 200), path: location.pathname });
-      navigator.sendBeacon?.('/api/client-error', new Blob([body], { type: 'application/json' }));
+      const body = JSON.stringify({ kind: 'error', message: String(message).slice(0, 200), path: location.pathname });
+      navigator.sendBeacon?.('/api/config', new Blob([body], { type: 'application/json' }));
     };
     addEventListener('error', (e) => report(e.message || 'error'));
     addEventListener('unhandledrejection', (e: any) => report(e?.reason?.message || 'unhandledrejection'));
