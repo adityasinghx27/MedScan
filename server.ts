@@ -585,14 +585,10 @@ export function createApp() {
   });
   app.use("/api/config", rateLimit("config", 60));
 
-  app.post("/api/perf", (req: Request, res: Response) => {
+  app.post("/api/config", (req: Request, res: Response) => {
     const b: any = req.body || {};
+    if (b.kind === "error") { console.warn(JSON.stringify({ client_error: true, message: String(b.message||"").slice(0,200), path: String(b.path||"/").slice(0,80) })); res.status(204).end(); return; }
     console.log(JSON.stringify({ perf: true, lcp: Number(b.lcp)||null, cls: Number(b.cls)||null, inp: Number(b.inp)||null, path: String(b.path||"/").slice(0,80) }));
-    res.status(204).end();
-  });
-  app.post("/api/client-error", (req: Request, res: Response) => {
-    const b: any = req.body || {};
-    console.warn(JSON.stringify({ client_error: true, message: String(b.message||"").slice(0,200), path: String(b.path||"/").slice(0,80) }));
     res.status(204).end();
   });
   app.get("/api/config", (_req: Request, res: Response) => {
