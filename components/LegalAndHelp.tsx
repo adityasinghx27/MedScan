@@ -10,10 +10,10 @@ const LegalAndHelp: React.FC = () => {
 
   const [shareMsg, setShareMsg] = useState('');
   const handleShare = async () => {
-      const url = 'https://www.medilq.xyz/';
+      const url = 'https://www.medilq.xyz/?ref=share';
       const shareData = {
           title: 'MediIQ',
-          text: 'Help your family take medicines on time ❤️. Identify medicines and set reminders with MediIQ.',
+          text: hi ? 'MediIQ try karo — dawaai scan karke Hindi me samjho, reminder lagao. Bilkul free hai ❤️' : 'Try MediIQ — scan a medicine, understand it in simple words, set reminders. Completely free ❤️',
           url,
       };
       try {
@@ -22,11 +22,11 @@ const LegalAndHelp: React.FC = () => {
       } catch (e: any) {
           if (e?.name === 'AbortError') return; // user ne share band kiya
           try {
-              await navigator.clipboard.writeText(url);
+              await navigator.clipboard.writeText(`${shareData.text} ${url}`);
               setShareMsg('Link copy ho gaya ✓ Ab WhatsApp par paste karke bhejo.');
           } catch {
               const ta = document.createElement('textarea');
-              ta.value = url; document.body.appendChild(ta); ta.select();
+              ta.value = `${shareData.text} ${url}`; document.body.appendChild(ta); ta.select();
               const ok = document.execCommand('copy'); ta.remove();
               setShareMsg(ok ? 'Link copy ho gaya ✓' : `Link ye hai: ${url}`);
           }
@@ -48,6 +48,9 @@ const LegalAndHelp: React.FC = () => {
              >
                  {hi ? 'App ka link bhejo' : 'Share App Link'}
              </button>
+             <a href={`https://wa.me/?text=${encodeURIComponent((hi ? 'MediIQ try karo — dawaai scan karke Hindi me samjho, reminder lagao. Bilkul free hai: ' : 'Try MediIQ — scan a medicine and understand it in simple words. Completely free: ') + 'https://www.medilq.xyz/?ref=whatsapp')}`} target="_blank" rel="noopener noreferrer" className="ml-2 inline-block bg-[#25D366] text-white px-4 py-2 rounded-lg font-bold text-sm shadow-md">
+                 WhatsApp
+             </a>
              {shareMsg && <p className="text-sm font-bold mt-3">{shareMsg}</p>}
          </div>
          <div className="absolute -right-4 -bottom-4 opacity-20 text-8xl">🏥</div>

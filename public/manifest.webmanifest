@@ -1,7 +1,13 @@
 {
   "name": "MediIQ - AI Health Companion",
   "short_name": "MediIQ",
-  "description": "Scan medicines and prescriptions to get instant AI details, set intake reminders, and get detailed safety insights.",
+  "description": "Bilkul free: dawaai scan karke Hindi me samjho, prescription samjho aur dawaai reminder lagao.",
+  "lang": "hi",
+  "categories": [
+    "health",
+    "medical",
+    "utilities"
+  ],
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -26,6 +32,31 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
+    }
+  ],
+  "id": "/",
+  "shortcuts": [
+    {
+      "name": "Dawaai reminder",
+      "short_name": "Reminder",
+      "url": "/#reminders",
+      "icons": [
+        {
+          "src": "/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Dawaai scan",
+      "short_name": "Scan",
+      "url": "/#home",
+      "icons": [
+        {
+          "src": "/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
     }
   ]
 }

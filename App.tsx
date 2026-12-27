@@ -27,6 +27,7 @@ import {
   ChatMessage,
 } from './types.ts';
 import { getHealthTip } from './services/geminiService.ts';
+import { logDose, takenThisWeek } from './services/doseLog.ts';
 import { useLang, LangToggle, Brand } from './services/i18n.tsx';
 import {
   subscribeToAuthChanges,
@@ -59,7 +60,7 @@ const WELCOME_MESSAGE: ChatMessage = {
   id: 'welcome',
   role: 'assistant',
   content:
-    'Hello! I am your MediIQ Doctor AI. I can access your scan history to give you better advice. How can I help you today?',
+    'Namaste! Main MediIQ Doctor AI hu. Sehat se juda sawal Hindi ya English me poochho — main aasan bhasha me jaankari dunga. Ye doctor ki salaah ka badal nahi hai.',
   timestamp: Date.now(),
 };
 
@@ -80,9 +81,9 @@ const App: React.FC = () => {
   // Guest mode is deliberately NOT persisted: anyone who is not signed in
   // sees the welcome/login screen first on every fresh open (the old
   // persisted flag made the app skip straight to the homepage).
-  const [isGuest, setIsGuest] = useState<boolean>(false);
+  const [isGuest, setIsGuest] = useState<boolean>(() => { try { return localStorage.getItem('mediIQ_guest') === '1'; } catch { return false; } });
   const [authChecked, setAuthChecked] = useState(false);
-  const [showIntro, setShowIntro] = useState<boolean>(true);
+  const [showIntro, setShowIntro] = useState<boolean>(() => { try { return !localStorage.getItem('mediScan_intro_seen'); } catch { return true; } });
 
   // -- Data State --
   const [reminders, setReminders] = useState<Reminder[]>([]);
@@ -170,6 +171,10 @@ const App: React.FC = () => {
   // -- Initialization & Auth --
   useEffect(() => {
     localStorage.removeItem('mediScan_is_guest');
+    try {
+      const ref = new URLSearchParams(window.location.search).get('ref');
+      if (ref && !localStorage.getItem('mediIQ_ref')) localStorage.setItem('mediIQ_ref', ref.slice(0, 40));
+    } catch { /* ignore */ }
     const introSeen = localStorage.getItem('mediScan_intro_seen');
     if (introSeen) setShowIntro(false);
 
@@ -452,6 +457,9 @@ const App: React.FC = () => {
 
   const handleGuestContinue = () => {
     setIsGuest(true);
+    // Persist guest choice so reminders/alarms are reachable on reopen
+    // without a login wall in between (guest data is local to this phone).
+    try { localStorage.setItem('mediIQ_guest', '1'); } catch { /* ignore */ }
     localStorage.removeItem('mediScan_is_guest');
   };
 
@@ -462,6 +470,7 @@ const App: React.FC = () => {
       setReminders([]); setScanHistory([]); setCabinetItems([]);
       setFamilyMembers([]); setChatHistory([{ ...WELCOME_MESSAGE, timestamp: Date.now() }]);
       setIsGuest(false);
+      try { localStorage.removeItem('mediIQ_guest'); } catch { /* ignore */ }
       showToast('Logout ho gaya. Guest mode me account wala data nahi dikhega.');
       setScannedData(null);
       setCurrentView(AppView.HOME);
@@ -837,6 +846,17 @@ const App: React.FC = () => {
                   </div>
                 </div><span className="font-black">›</span>
               </button>
+              <a href={`https://wa.me/?text=${encodeURIComponent(lang === 'hi' ? 'Mummy-papa ki dawaai time par yaad dilane ke liye MediIQ try karo — dawaai scan karke Hindi me samjho, reminder lagao, bilkul free: https://www.medilq.xyz/?ref=whatsapp_home' : 'Try MediIQ for family medicine reminders — scan a medicine, understand it in simple words, completely free: https://www.medilq.xyz/?ref=whatsapp_home')}`}
+                target="_blank" rel="noopener noreferrer"
+                className="w-full mt-4 bg-gradient-to-r from-teal-500 to-emerald-600 text-white p-5 rounded-[2rem] shadow-xl flex items-center justify-between active:scale-95 transition-all">
+                <div className="flex items-center space-x-4">
+                  <div className="w-12 h-12 bg-white/20 rounded-2xl flex items-center justify-center text-2xl">❤️</div>
+                  <div className="text-left">
+                    <h3 className="font-black text-base leading-tight">{lang === 'hi' ? 'Parivaar ko bhejo' : 'Share with family'}</h3>
+                    <p className="text-[11px] text-teal-50 font-bold">{lang === 'hi' ? 'WhatsApp par free app ka link bhejo' : 'Send the free app link on WhatsApp'}</p>
+                  </div>
+                </div><span className="font-black">›</span>
+              </a>
             </div>
           </div>
         );
@@ -995,14 +1015,17 @@ const App: React.FC = () => {
             // Sirf aaj ki dose taken — alarm active rehta hai, kal phir bajega
             updateReminder({ ...activeAlarm, active: true, snoozedUntil: nextRingTime(activeAlarm) });
             setActiveAlarm(null);
-            showToast('Dose taken ✓ Kal phir yaad dilayenge.');
+            const week = takenThisWeek(logDose(activeAlarm.id, 'taken'));
+            showToast(week > 1 ? `Dose taken ✓ Is hafte ${week} dose record hue.` : 'Dose taken ✓ Kal phir yaad dilayenge.');
           }}
           onSnooze={(minutes: number) => {
             updateReminder({ ...activeAlarm, active: true, snoozedUntil: Date.now() + minutes * 60000 });
             setActiveAlarm(null);
+            logDose(activeAlarm.id, 'snoozed');
             showToast(`Snooze ${minutes} minute — phir bajega.`);
           }}
           onSkip={() => {
+            logDose(activeAlarm.id, 'skipped');
             updateReminder({ ...activeAlarm, active: true, snoozedUntil: nextRingTime(activeAlarm) });
             setActiveAlarm(null);
           }}
