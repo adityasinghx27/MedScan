@@ -24,7 +24,7 @@ const Scanner: React.FC<ScannerProps> = ({ familyMembers, onScanComplete, onErro
   const [gender, setGender] = useState<Gender>('male');
   const [isPregnant, setIsPregnant] = useState(false);
   const [isBreastfeeding, setIsBreastfeeding] = useState(false);
-  const [language, setLanguage] = useState<Language>('english');
+  const [language, setLanguage] = useState<Language>(lang === 'hi' ? 'hinglish' : 'english');
 
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const galleryInputRef = useRef<HTMLInputElement>(null);

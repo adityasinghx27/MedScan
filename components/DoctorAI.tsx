@@ -427,7 +427,7 @@ const DoctorAI: React.FC<DoctorAIProps> = ({
                 placeholder={
                   mode === 'maps'
                     ? 'Ask about nearby pharmacies or clinics...'
-                    : 'Describe your symptoms...'
+                    : 'Apna sawal likho…'
                 }
                 className="flex-1 bg-transparent border-none focus:ring-0 text-slate-800 text-sm font-bold px-5 placeholder-slate-300 outline-none"
               />

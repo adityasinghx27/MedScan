@@ -85,7 +85,7 @@ const Profile: React.FC<ProfileProps> = ({ familyMembers, onSaveMember, onRemove
                       <span className="text-4xl">👤</span>
                     )}
                 </div>
-                <h3 className="text-xl font-bold mt-3 text-gray-800">{user?.displayName || hi ? 'Guest' : 'Guest User'}</h3>
+                <h3 className="text-xl font-bold mt-3 text-gray-800">{user?.displayName || (hi ? 'Guest' : 'Guest User')}</h3>
                 
                 <div className="mt-6">
                   {user ? (

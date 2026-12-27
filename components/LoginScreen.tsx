@@ -1,5 +1,6 @@
 import React from 'react';
 import { useLang, LangToggle, Brand } from '../services/i18n.tsx';
+import InstallPrompt from './InstallPrompt.tsx';
 
 interface LoginScreenProps {
   onLogin: () => void; // This was just a generic login function in App.tsx (used for Google)
@@ -7,7 +8,9 @@ interface LoginScreenProps {
 }
 
 const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onGuest }) => {
-  const { t } = useLang();
+  const { t, lang } = useLang();
+  const hi = lang === 'hi';
+  const waText = encodeURIComponent(hi ? 'MediIQ try karo — dawaai scan karke Hindi me samjho, reminder lagao. Bilkul free hai: https://www.medilq.xyz/?ref=whatsapp' : 'Try MediIQ — scan a medicine and understand it in simple words, set reminders. Completely free: https://www.medilq.xyz/?ref=whatsapp');
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col justify-between relative overflow-hidden animate-fade-in">
       
@@ -27,6 +30,12 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onGuest }) => {
             <p className="text-slate-500 font-medium text-sm max-w-[240px] mx-auto leading-relaxed">
                 {t('welcomeSub')}
             </p>
+        </div>
+
+        <div className="flex flex-wrap justify-center gap-2 mb-8 -mt-4">
+            {(hi ? ['✅ Bilkul free', '🇮🇳 Hindi me', '📷 Dawaai scan', '⏰ Reminder'] : ['✅ Completely free', '🇮🇳 Hindi + English', '📷 Medicine scan', '⏰ Reminders']).map((chip) => (
+                <span key={chip} className="bg-white border border-teal-100 text-teal-800 text-[11px] font-bold px-3 py-1.5 rounded-full shadow-sm">{chip}</span>
+            ))}
         </div>
 
         {/* Login Options */}
@@ -54,12 +63,21 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onGuest }) => {
             >
                 {t('continueGuest')}
             </button>
+
+            <a
+                href={`https://wa.me/?text=${waText}`}
+                target="_blank" rel="noopener noreferrer"
+                className="w-full bg-[#25D366] text-white py-3.5 px-6 rounded-2xl font-bold text-sm shadow-lg shadow-emerald-600/20 active:scale-95 transition-all flex items-center justify-center"
+            >
+                {hi ? '💬 Parivaar ko WhatsApp par bhejo' : '💬 Share with family on WhatsApp'}
+            </a>
         </div>
+        <InstallPrompt />
       </div>
 
       <div className="p-8 pb-10 text-center relative z-10">
-          <p className="text-[10px] text-slate-400 font-medium max-w-xs mx-auto">
-{t('termsNote')}<br/>{t('disclaimer')}
+          <p className="text-xs text-slate-500 font-medium max-w-xs mx-auto leading-relaxed">
+{t('termsNote')}<br/>{t('disclaimer')}<br/><a href="/privacy.html" className="underline font-bold text-teal-700">{hi ? 'Privacy policy padho' : 'Read privacy policy'}</a>
           </p>
       </div>
     </div>
